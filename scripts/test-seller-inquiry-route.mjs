@@ -366,14 +366,12 @@ test("/leads de compra: un consentimiento que no es un sí a un aviso conocido n
   }
 });
 
-test("/leads de compra: un sitio publicado de antes (sin el aviso) sigue registrando, sin columnas del recibo («no se sabe»)", async () => {
+test("/leads de compra (cierre de D7): sin el aviso aceptado no hay lead ni llega a la base", async () => {
   const api = rutas();
-  assert.equal((await api.lead({ ...CONTACTO, tipo_operacion: "compra" })).status, 201);
-  const fila = api.delLead().p_solicitud;
-  for (const columna of ["aviso_version", "aviso_aceptado_en", "canales_autorizados"]) {
-    assert.equal(Object.hasOwn(fila, columna), false, `${columna}: «no se sabe», nunca una autorización`);
-  }
-  assert.match(fila.detalles_adicionales, /No registrado \(embudo anterior a la versión con consentimiento\)/);
+  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra" });
+  assert.equal(respuesta.status, 400);
+  assert.deepEqual(await respuesta.json(), { error: "Para enviar la solicitud hace falta aceptar el aviso de privacidad (consentimiento.acepta_aviso)" });
+  assert.deepEqual(api.escrituras(), []);
 });
 
 test("/leads de compra: si la base no registra el lead, 500 sin su mensaje y sin aviso al asesor", async () => {

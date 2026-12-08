@@ -147,9 +147,10 @@ export function leerCaptacion(body: unknown, opciones: { rutaValida: (ruta: unkn
  * - `acepta_aviso` tiene que ser `true`: quien dijo que no, no deja captación.
  * - `canales` ⊆ {email, whatsapp}; ninguno es válido (aceptó el aviso pero no autorizó que le escriban).
  *
- * Cierre de D7 (su propio commit y su propio `master`, cuando los siete sitios en uso ya publican su formulario con el aviso): una captación
- * sin el aviso aceptado se rechaza (400), venga de `/seller-inquiries` o de `/leads` con `lead_kind=seller`. Antes del cierre se registraba
- * sin columnas de consentimiento mientras los sitios publicados no lo mandaban.
+ * Cierre de D7 (su propio commit y su propio `master`, cuando los siete sitios en uso ya publican sus dos formularios con el aviso): una
+ * captación o un lead de compra o renta sin el aviso aceptado se rechaza (400), venga de `/seller-inquiries` o de `/leads` (HPY-195,
+ * IMPL-CBF-2: el embudo de compra manda el mismo paquete; el shell, su casilla). Antes del cierre se registraban sin columnas de consentimiento
+ * mientras los sitios publicados no lo mandaban.
  */
 export const AVISOS_DE_PRIVACIDAD = ["homepty-privacy-2026-09-06", "site-shell-1.1"] as const;
 export const CANALES_DE_CONTACTO = ["email", "whatsapp"] as const;
