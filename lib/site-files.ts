@@ -34,6 +34,14 @@ export const PROPOSITOS = {
 } as const;
 
 export type Proposito = keyof typeof PROPOSITOS;
+
+/**
+ * HPY-195 (IMPL-CBF-2; owner, entrada 111): el tope de permisos de subida por sitio (100 por hora y 300 por día) lo decide la base bajo el
+ * candado del sitio (`cbf_permitir_subida`, Suite `…_hpy195_a3_limites_de_buckets.sql`), antes de firmar: la llave del sitio es pública y sin
+ * él cualquiera pedía permisos sin fin. La base responde `PT429` con este texto; la ruta lo vuelve 429 y el sitio lo muestra tal cual.
+ * Los tipos de cada propósito son los mismos que admite su bucket (`allowed_mime_types`, la misma migración): si uno cambia, cambian los dos.
+ */
+export const MENSAJE_DEL_TOPE_DE_SUBIDAS = "Recibimos muchos archivos desde este sitio; intenta más tarde.";
 export type BucketDeSitio = (typeof PROPOSITOS)[Proposito]["bucket"];
 
 /** Si el navegador no sabe el tipo (pasa con HEIC o .docx en algunos sistemas), se toma de la extensión. */
@@ -164,6 +172,10 @@ export function leerDocumentosDelLead(valor: unknown, siteId: string): Documento
  * mientras una referencia viva lo nombre la purga no lo borra por otro registro. Lo que los sitios de antes suben con la llave
  * pública (`documentos_urls`, bajo `leads/<correo>/…`) no se puede atar al sitio que lo manda y no se registra como suyo (sigue en el
  * texto, como antes).
+ *
+ * HPY-195 (IMPL-CBF-2): la solicitud, sus referencias y las autorizaciones de su formulario se escriben en una sola llamada a la base
+ * (`cbf_registrar_lead`, Suite `…_hpy195_a3_lead_de_compra_con_aviso.sql`): o queda todo o nada. Antes eran dos inserts y un borrado de
+ * compensación, que dejaba una solicitud sin referencias si el borrado fallaba (y, con las autorizaciones, las de un formulario que ya no existe).
  */
 export type ReferenciaDeDocumento = { site_id: string; tipo_documento: string; file_url: string };
 
@@ -176,34 +188,4 @@ export function referenciasDeDocumentos(
   return documentos
     .filter((d) => esRutaDelSitio(d.ruta, siteId))
     .map((d) => ({ site_id: siteId, tipo_documento: d.clave, file_url: referenciaDelArchivo(supabaseUrl, "documentos-leads", d.ruta) }));
-}
-
-type ResultadoDeEscritura = PromiseLike<{ error: { code?: string } | null }>;
-
-/**
- * Guarda las referencias de la solicitud recién registrada. Si no se pueden guardar, borra la solicitud (sus referencias se van con
- * ella en cascada) y el sitio recibe el error para volver a mandarla. Es una compensación, no una transacción: la solicitud y sus
- * referencias son dos inserts separados y deshacer es un tercer paso, que no cubre estos casos:
- * - el borrado falla: la solicitud se queda sin referencias (sus documentos, fuera del estatuto) y, si el sitio la vuelve a mandar,
- *   queda duplicada;
- * - la función muere entre los dos inserts (un timeout, una caída): lo mismo, y nadie intenta borrarla;
- * - el insert de las referencias se guarda pero su respuesta se pierde: la solicitud se borra, la cascada se lleva sus referencias
- *   sin pasar por el estatuto y sus archivos se quedan en `documentos-leads` sin registro, salvo que el sitio la vuelva a mandar.
- * Si esta ruta suma escrituras, los dos inserts van en una sola RPC del rol de servicio. Los logs sólo llevan códigos, nunca una URL.
- */
-export async function guardarReferenciasDelLead(
-  solicitudId: number,
-  referencias: ReadonlyArray<ReferenciaDeDocumento>,
-  base: {
-    insertarReferencias(filas: Array<ReferenciaDeDocumento & { solicitud_id: number }>): ResultadoDeEscritura;
-    borrarSolicitud(id: number): ResultadoDeEscritura;
-  },
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!referencias.length) return { ok: true };
-  const { error } = await base.insertarReferencias(referencias.map((r) => ({ solicitud_id: solicitudId, ...r })));
-  if (!error) return { ok: true };
-  console.error("[CBF/leads] No se pudieron guardar las referencias de los documentos — code:", error.code);
-  const { error: deshacer } = await base.borrarSolicitud(solicitudId);
-  if (deshacer) console.error("[CBF/leads] No se pudo deshacer la solicitud", solicitudId, deshacer.code);
-  return { ok: false, error: "No fue posible registrar los documentos de la solicitud: vuelve a enviarla" };
 }

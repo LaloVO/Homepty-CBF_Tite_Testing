@@ -4,7 +4,8 @@ import test from "node:test";
 import { leerConsultaDeCatalogo } from "../lib/site-catalogs.ts";
 import { tipoPropiedadDeTexto } from "../lib/lead-operation.ts";
 import {
-  AVISOS_DE_PRIVACIDAD, CONSENTIMIENTO_EXIGIDO, cuerpoDeCaptacionDesdeLead, filaDeLaCaptacion, leerCaptacion, leerConsentimiento,
+  AVISOS_DE_PRIVACIDAD, CONSENTIMIENTO_EXIGIDO, columnasDelAviso, consentimientoDeUnLead, cuerpoDeCaptacionDesdeLead, filaDeLaCaptacion, leerCaptacion,
+  leerConsentimiento, textoDelConsentimiento,
 } from "../lib/seller-inquiry.ts";
 
 /*
@@ -131,4 +132,27 @@ test("/leads seller: el cuerpo del shell se vuelve una captación sin inventar o
   assert.equal(tipoPropiedadDeTexto("casa"), 1);
   assert.equal(tipoPropiedadDeTexto("Rancho"), null, "sin tipo, nunca Casa por omisión");
   assert.equal(tipoPropiedadDeTexto(""), null);
+});
+
+test("lead (IMPL-CBF-2): el consentimiento de los sitios manda sobre la casilla del shell; la casilla es el aviso aceptado sin canales", () => {
+  const sitio = { aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: true, canales: ["whatsapp"] };
+  assert.deepEqual(consentimientoDeUnLead({ consentimiento: sitio, consent: { version: "site-shell-1.1" } }), sitio);
+  assert.deepEqual(consentimientoDeUnLead({ consent: { version: " site-shell-1.1 ", acceptedAt: "2020-01-01T00:00:00Z" } }),
+    { aviso_version: "site-shell-1.1", acepta_aviso: true, canales: [] }, "la hora del navegador no viaja");
+  assert.equal(consentimientoDeUnLead({}), undefined, "sin nada, «no se sabe»");
+  assert.equal(consentimientoDeUnLead({ consent: { version: "" } }), undefined);
+  assert.equal(consentimientoDeUnLead({ consentimiento: null, consent: null }), undefined);
+  assert.equal(leerConsentimiento(consentimientoDeUnLead({ consent: { version: "2026-10" } })).ok, false, "una casilla con un aviso desconocido no vale");
+});
+
+test("lead (IMPL-CBF-2): el recibo del aviso son las mismas columnas que en la captación, con la hora de CBF; el texto para el asesor lo dice", () => {
+  const ahora = new Date("2026-12-08T18:00:00.000Z");
+  const leido = { aviso_version: "homepty-privacy-2026-09-06", canales_autorizados: ["email", "whatsapp"] };
+  assert.deepEqual(columnasDelAviso(leido, ahora),
+    { aviso_version: "homepty-privacy-2026-09-06", aviso_aceptado_en: "2026-12-08T18:00:00.000Z", canales_autorizados: ["email", "whatsapp"] });
+  assert.deepEqual(columnasDelAviso(null, ahora), {}, "sin consentimiento no se escribe ninguna (nulas: «no se sabe»)");
+  assert.equal(textoDelConsentimiento(leido, ahora), "Aviso de privacidad aceptado, con el consentimiento expreso del formulario — versión " +
+    "homepty-privacy-2026-09-06, fecha 2026-12-08T18:00:00.000Z. Autorizó que le escriban sobre esta solicitud por: correo y WhatsApp.");
+  assert.match(textoDelConsentimiento({ ...leido, canales_autorizados: [] }, ahora), /No autorizó que le escriban por correo ni por WhatsApp\.$/);
+  assert.equal(textoDelConsentimiento(null, ahora), "No registrado (embudo anterior a la versión con consentimiento)");
 });

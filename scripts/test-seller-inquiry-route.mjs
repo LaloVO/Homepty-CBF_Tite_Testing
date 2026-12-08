@@ -23,6 +23,10 @@ const { NextRequest, NextResponse } = require("next/server");
  *   misma forma de antes, para que el formulario publicado del shell de sitios no se rompa.
  * - `/leads` de compra o renta: su aviso al asesor ahora sí se guarda (`notifications.entity_id` es uuid; con el id numérico de la solicitud la
  *   notificación fallaba siempre) y el tope también lo corta.
+ * - `/leads` de compra o renta (IMPL-CBF-2; owner, entrada 111): el aviso de privacidad, el consentimiento expreso y los canales del embudo
+ *   viajan en el mismo POST, como en la captación; CBF guarda la versión, su hora (la de CBF) y los canales en el lead, en la misma llamada que
+ *   lo registra con sus documentos (`cbf_registrar_lead`). Un «no acepto» o un aviso desconocido no deja lead; un sitio de antes, sin el aviso,
+ *   sigue registrando sin recibo hasta el cierre. Un error de la base no llega al sitio con su texto.
  *
  * Corren las rutas reales con lib/seller-inquiry, lib/seller-inquiry-server, lib/site-files, lib/site-files-server y lib/lead-operation reales
  * y el constructor de consultas real de supabase-js. Sólo son de mentira la autenticación del sitio (un módulo que devuelve su contexto) y el
@@ -61,9 +65,9 @@ const json = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { st
 
 /**
  * La base vista por CBF. `rpc`: "ok", "tope" (la base responde PT429), "amenidad" (23503 de `id_amenidad`) o "falla" (otro error).
- * `solicitud`: "ok" o "tope" (el disparador del tope rechaza el INSERT de `solicitudes`). Anota cada petición.
+ * `lead`: "ok", "tope" (el tope de la base rechaza el lead de `cbf_registrar_lead`) o "falla". Anota cada petición.
  */
-function base({ rpc = "ok", solicitud = "ok", operacion = true } = {}) {
+function base({ rpc = "ok", lead = "ok", operacion = true } = {}) {
   const peticiones = [];
   const client = createClient(PROYECTO, "fixture-service-key", {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -90,9 +94,10 @@ function base({ rpc = "ok", solicitud = "ok", operacion = true } = {}) {
         if (rpc === "falla") return json({ code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null }, 500);
         return json(CAPTACION);
       }
-      if (metodo === "POST" && tabla === "solicitudes") {
-        if (solicitud === "tope") return json({ code: "PT429", message: "Recibimos muchas solicitudes desde este sitio; intenta más tarde.", details: "tope_por_sitio", hint: null }, 429);
-        return json({ id: SOLICITUD, nombre_contacto: cuerpo.nombre_contacto, correo_contacto: cuerpo.correo_contacto }, 201);
+      if (tabla === "rpc/cbf_registrar_lead") {
+        if (lead === "tope") return json({ code: "PT429", message: "Recibimos muchas solicitudes desde este sitio; intenta más tarde.", details: "tope_por_sitio", hint: null }, 429);
+        if (lead === "falla") return json({ code: "23514", message: 'new row for relation "solicitudes" violates check constraint "solicitudes_aviso_chk"', details: null, hint: null }, 400);
+        return json(SOLICITUD);
       }
       if (metodo === "POST" && tabla === "notifications") return new Response(null, { status: 201 });
       return json({ code: "fixture", message: `unexpected ${metodo} ${tabla}` }, 500); // la prueba lo ve en la lista de escrituras
@@ -127,8 +132,9 @@ function rutas(opciones = {}) {
   }));
   const escrituras = () => peticiones.filter((p) => p.metodo !== "GET" && p.metodo !== "HEAD").map((p) => `${p.metodo} ${p.tabla}`);
   const llamada = () => peticiones.find((p) => p.tabla === "rpc/cbf_registrar_captacion")?.cuerpo;
+  const delLead = () => peticiones.find((p) => p.tabla === "rpc/cbf_registrar_lead")?.cuerpo;
   return {
-    peticiones, escrituras, llamada,
+    peticiones, escrituras, llamada, delLead,
     captacion: (cuerpo) => enviar(captaciones.POST, "seller-inquiries", cuerpo),
     lead: (cuerpo) => enviar(leads.POST, "leads", cuerpo),
   };
@@ -275,19 +281,19 @@ test("/leads con lead_kind=seller: el tope de la base también es un 429", async
 });
 
 test("/leads de compra: el tope de la base es un 429 y no se escribe ni el documento ni el aviso", async () => {
-  const api = rutas({ solicitud: "tope" });
-  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", tipo_propiedad: "casa" });
+  const api = rutas({ lead: "tope" });
+  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", tipo_propiedad: "casa", consentimiento: CONSENTIMIENTO });
   assert.equal(respuesta.status, 429);
   assert.deepEqual(await respuesta.json(), { error: "Recibimos muchas solicitudes desde este sitio; intenta más tarde." });
-  assert.deepEqual(api.escrituras(), ["POST solicitudes"]);
+  assert.deepEqual(api.escrituras(), ["POST rpc/cbf_registrar_lead"]);
 });
 
 test("/leads de compra: el aviso al asesor se guarda (sin el id numérico en la columna uuid) y lleva el id de la solicitud", async () => {
   const api = rutas();
-  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", tipo_propiedad: "casa con local" });
+  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", tipo_propiedad: "casa con local", consentimiento: CONSENTIMIENTO });
   assert.equal(respuesta.status, 201);
-  assert.deepEqual(api.escrituras(), ["POST solicitudes", "POST notifications"]);
-  const solicitud = api.peticiones.find((p) => p.tabla === "solicitudes").cuerpo;
+  assert.deepEqual(api.escrituras(), ["POST rpc/cbf_registrar_lead", "POST notifications"]);
+  const solicitud = api.delLead().p_solicitud;
   assert.equal(solicitud.tipo_propiedad_id, 5, "«casa con local» sigue siendo local, como antes");
   assert.equal(solicitud.source_site_id, SITIO);
   const aviso = api.peticiones.find((p) => p.tabla === "notifications").cuerpo;
@@ -297,4 +303,80 @@ test("/leads de compra: el aviso al asesor se guarda (sin el id numérico en la 
   assert.equal(aviso.entity_type, "solicitud", "la campana lleva a /requests");
   assert.equal(aviso.metadata.solicitud_id, SOLICITUD);
   assert.equal(aviso.title, "Búsqueda Inteligente Recibida");
+});
+
+test("/leads de compra: el aviso del embudo, su hora (la de CBF) y los canales viajan en la misma llamada que registra el lead", async () => {
+  const api = rutas();
+  const antes = Date.now();
+  const respuesta = await api.lead({
+    ...CONTACTO, tipo_operacion: "compra", tipo_propiedad: "casa", consentimiento: CONSENTIMIENTO,
+    // Lo que un sitio no decide, aunque lo mande:
+    aviso_version: "inventada", aviso_aceptado_en: "2020-01-01T00:00:00.000Z", canales_autorizados: ["fax"], estado_solicitud: "completada",
+    consent: { version: "site-shell-1.1", acceptedAt: "2020-01-01T00:00:00.000Z" },
+  });
+  assert.equal(respuesta.status, 201);
+  assert.deepEqual(await respuesta.json(), {
+    success: true, message: "Lead calificado registrado exitosamente en el CRM",
+    data: { id: SOLICITUD, nombre_contacto: CONTACTO.nombre_completo, correo_contacto: "prueba@example.test" },
+  }, "la misma respuesta de antes");
+  assert.deepEqual(api.escrituras(), ["POST rpc/cbf_registrar_lead", "POST notifications"], "el lead entero en una llamada; después, el aviso");
+  const { p_solicitud: fila, p_documentos } = api.delLead();
+  assert.equal(fila.aviso_version, AVISO, "el de `consentimiento`, que manda sobre la casilla del shell");
+  assert.deepEqual(fila.canales_autorizados, ["email", "whatsapp"], "sin repetidos y en orden fijo");
+  const aceptado = Date.parse(fila.aviso_aceptado_en);
+  assert.ok(aceptado >= antes && aceptado <= Date.now(), "la hora de CBF, no la que mandó el navegador");
+  assert.equal(Object.hasOwn(fila, "estado_solicitud"), false, "el estado lo pone la base");
+  assert.equal(Object.hasOwn(fila, "tipo_solicitante"), false, "el tipo de solicitante también");
+  assert.equal(fila.usuario_id, ASESOR);
+  assert.equal(fila.source_site_id, SITIO);
+  assert.equal(fila.origen, "cbf_satellite_funnel");
+  assert.deepEqual(p_documentos, []);
+  assert.match(fila.detalles_adicionales, /versión homepty-privacy-2026-09-06, fecha \d{4}-\d{2}-\d{2}T/);
+  assert.match(fila.detalles_adicionales, /Autorizó que le escriban sobre esta solicitud por: correo y WhatsApp\./);
+  assert.ok(!fila.detalles_adicionales.includes("2020-01-01"), "nunca la hora del navegador");
+});
+
+test("/leads de compra: la casilla del shell (consent.version) es el aviso aceptado, sin canales", async () => {
+  const api = rutas();
+  assert.equal((await api.lead({ ...CONTACTO, tipo_operacion: "renta", consent: { version: "site-shell-1.1" } })).status, 201);
+  const fila = api.delLead().p_solicitud;
+  assert.equal(fila.aviso_version, "site-shell-1.1");
+  assert.deepEqual(fila.canales_autorizados, [], "el shell no pide autorización por canal");
+  assert.match(fila.detalles_adicionales, /No autorizó que le escriban por correo ni por WhatsApp\./);
+});
+
+test("/leads de compra: un consentimiento que no es un sí a un aviso conocido no deja lead ni llega a la base", async () => {
+  const casos = [
+    ["no aceptó", { consentimiento: { ...CONSENTIMIENTO, acepta_aviso: false } }],
+    ["aceptación como texto", { consentimiento: { ...CONSENTIMIENTO, acepta_aviso: "true" } }],
+    ["aviso desconocido", { consentimiento: { ...CONSENTIMIENTO, aviso_version: "aviso-viejo" } }],
+    ["canal desconocido", { consentimiento: { ...CONSENTIMIENTO, canales: ["sms"] } }],
+    ["no es objeto", { consentimiento: "acepto" }],
+    ["casilla del shell con un aviso desconocido", { consent: { version: "2026-10" } }],
+  ];
+  for (const [caso, campos] of casos) {
+    const api = rutas();
+    const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", ...campos });
+    assert.equal(respuesta.status, 400, caso);
+    assert.deepEqual(api.escrituras(), [], `${caso}: nada se escribe`);
+    assert.deepEqual(api.peticiones.filter((p) => p.metodo === "HEAD"), [], `${caso}: ni se verifica un archivo`);
+  }
+});
+
+test("/leads de compra: un sitio publicado de antes (sin el aviso) sigue registrando, sin columnas del recibo («no se sabe»)", async () => {
+  const api = rutas();
+  assert.equal((await api.lead({ ...CONTACTO, tipo_operacion: "compra" })).status, 201);
+  const fila = api.delLead().p_solicitud;
+  for (const columna of ["aviso_version", "aviso_aceptado_en", "canales_autorizados"]) {
+    assert.equal(Object.hasOwn(fila, columna), false, `${columna}: «no se sabe», nunca una autorización`);
+  }
+  assert.match(fila.detalles_adicionales, /No registrado \(embudo anterior a la versión con consentimiento\)/);
+});
+
+test("/leads de compra: si la base no registra el lead, 500 sin su mensaje y sin aviso al asesor", async () => {
+  const api = rutas({ lead: "falla" });
+  const respuesta = await api.lead({ ...CONTACTO, tipo_operacion: "compra", consentimiento: CONSENTIMIENTO });
+  assert.equal(respuesta.status, 500);
+  assert.deepEqual(await respuesta.json(), { error: "No fue posible registrar la solicitud: vuelve a enviarla" }, "el texto de la base no sale al sitio");
+  assert.deepEqual(api.escrituras(), ["POST rpc/cbf_registrar_lead"]);
 });
