@@ -216,12 +216,43 @@ export function filaDeLaCaptacion(
     organization_id: sitio.organizationId,
     origen: "cbf_satellite",
   };
-  if (consentimiento) {
-    fila.aviso_version = consentimiento.aviso_version;
-    fila.aviso_aceptado_en = ahora.toISOString();
-    fila.canales_autorizados = consentimiento.canales_autorizados;
+  return { ...fila, ...columnasDelAviso(consentimiento, ahora) };
+}
+
+/**
+ * Las columnas del recibo del aviso, iguales en `seller_inquiries` (D7) y en `solicitudes` (IMPL-CBF-2): la versión aceptada, la hora de CBF
+ * (nunca la del navegador) y los canales. Sin consentimiento no se escribe ninguna: quedan nulas, «no se sabe», distinto de una lista vacía.
+ */
+export function columnasDelAviso(consentimiento: ConsentimientoLeido | null, ahora: Date): Record<string, unknown> {
+  if (!consentimiento) return {};
+  return {
+    aviso_version: consentimiento.aviso_version,
+    aviso_aceptado_en: ahora.toISOString(),
+    canales_autorizados: consentimiento.canales_autorizados,
+  };
+}
+
+/**
+ * HPY-195 (IMPL-CBF-2): el consentimiento de un cuerpo de `POST /api/cbf/leads`, de compra o de venta. Los siete sitios lo mandan como la
+ * captación (`consentimiento: { aviso_version, acepta_aviso, canales }`); el shell de sitios (`cassou-hipotecas-cbf`,
+ * `src/product-shell/pages.tsx:154`) manda su casilla del aviso como `consent: { version }`, que se lee como el aviso aceptado sin canales (el
+ * shell no los pide). Lo que llega se valida con `leerConsentimiento`: una versión que CBF no conoce no se registra como aceptada.
+ */
+export function consentimientoDeUnLead(body: Record<string, unknown>): unknown {
+  if (body.consentimiento !== undefined && body.consentimiento !== null) return body.consentimiento;
+  const consent = body.consent && typeof body.consent === "object" ? (body.consent as Record<string, unknown>) : null;
+  if (consent && typeof consent.version === "string" && consent.version.trim()) {
+    return { aviso_version: consent.version.trim(), acepta_aviso: true, canales: [] };
   }
-  return fila;
+  return undefined;
+}
+
+/** Lo que el asesor lee del consentimiento en el texto de la solicitud (`detalles_adicionales`), con la hora de CBF. */
+export function textoDelConsentimiento(consentimiento: ConsentimientoLeido | null, ahora: Date): string {
+  if (!consentimiento) return "No registrado (embudo anterior a la versión con consentimiento)";
+  const canales = consentimiento.canales_autorizados.map((c) => (c === "email" ? "correo" : "WhatsApp"));
+  return `Aviso de privacidad aceptado, con el consentimiento expreso del formulario — versión ${consentimiento.aviso_version}, fecha ${ahora.toISOString()}. ` +
+    (canales.length ? `Autorizó que le escriban sobre esta solicitud por: ${canales.join(" y ")}.` : "No autorizó que le escriban por correo ni por WhatsApp.");
 }
 
 /**
@@ -233,7 +264,7 @@ export function filaDeLaCaptacion(
  * no la pregunta al propietario).
  */
 export function cuerpoDeCaptacionDesdeLead(body: Record<string, unknown>, idTipoPropiedad: number | null): Record<string, unknown> {
-  const consent = body.consent && typeof body.consent === "object" ? (body.consent as Record<string, unknown>) : null;
+  const consentimiento = consentimientoDeUnLead(body);
   const cuerpo: Record<string, unknown> = {
     nombre_completo: body.nombre_completo,
     email: body.email,
@@ -242,8 +273,6 @@ export function cuerpoDeCaptacionDesdeLead(body: Record<string, unknown>, idTipo
     referencias: body.zonas_especificas,
   };
   if (idTipoPropiedad !== null) cuerpo.id_tipo_propiedad = idTipoPropiedad;
-  if (consent && typeof consent.version === "string" && consent.version.trim()) {
-    cuerpo.consentimiento = { aviso_version: consent.version.trim(), acepta_aviso: true, canales: [] };
-  }
+  if (consentimiento !== undefined) cuerpo.consentimiento = consentimiento;
   return cuerpo;
 }

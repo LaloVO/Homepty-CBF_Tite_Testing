@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authMiddleware, getInventoryUserIds } from "@/lib/auth";
 import { leerIdPropiedad, resolverOperacionDelLead, tipoPropiedadDeTexto } from "@/lib/lead-operation";
-import { cuerpoDeCaptacionDesdeLead } from "@/lib/seller-inquiry";
+import { columnasDelAviso, consentimientoDeUnLead, cuerpoDeCaptacionDesdeLead, leerConsentimiento, textoDelConsentimiento } from "@/lib/seller-inquiry";
 import { MENSAJE_DEL_TOPE, registrarCaptacionDelSitio } from "@/lib/seller-inquiry-server";
-import { apuntaARutaDeSitio, guardarReferenciasDelLead, leerDocumentosDelLead, referenciaDelArchivo, referenciasDeDocumentos } from "@/lib/site-files";
+import { apuntaARutaDeSitio, leerDocumentosDelLead, referenciaDelArchivo, referenciasDeDocumentos } from "@/lib/site-files";
 import { verificarArchivosSubidos } from "@/lib/site-files-server";
 import { supabase, supabaseUrl } from "@/lib/supabase";
 
@@ -20,6 +20,12 @@ export const dynamic = "force-dynamic";
  *
  * Tope por sitio (HPY-195, DISENO D7): la base rechaza la solicitud número 11 de un sitio en una hora (o
  * la 51 en un día) con `PT429`; aquí se responde 429.
+ *
+ * HPY-195 (IMPL-CBF-2; owner, entrada 111): el lead de compra o renta trae en el mismo POST el aviso de privacidad y el consentimiento
+ * expreso de Homepty.com y, opcionales, los canales por los que autoriza que el asesor del sitio le escriba (`consentimiento`, como la
+ * captación; el shell manda su casilla como `consent.version`). CBF lo valida (si no es un sí a un aviso conocido, 400 y nada se escribe) y la
+ * base guarda el recibo en el lead con la hora de CBF. El lead, sus documentos y las autorizaciones de su formulario se escriben en UNA
+ * llamada (`cbf_registrar_lead`): o queda todo o nada, sin borrados de compensación.
  * Headers requeridos:
  * - Authorization: Bearer <cbf_api_key>
  */
@@ -63,7 +69,7 @@ export async function POST(request: NextRequest) {
       documentos, // { <documento>: <ruta> } subidos con permiso de CBF (POST /api/cbf/uploads)
       cita_virtual_solicitada,
       cita_virtual_fecha_hora,
-      consent, // { version, acceptedAt } — aceptación del aviso de privacidad en el embudo
+      // consentimiento { aviso_version, acepta_aviso, canales } (los sitios) o consent { version } (el shell): ver consentimientoDeUnLead.
       id_propiedad, // HPY-205: la propiedad o unidad seleccionada, si el lead nace de una ficha
     } = body;
 
@@ -122,6 +128,13 @@ export async function POST(request: NextRequest) {
         { status: 201 }
       );
     }
+
+    // El aviso y el consentimiento del embudo, en el mismo POST: si vienen y no son un sí a un aviso conocido, nada se escribe.
+    const consentimiento = leerConsentimiento(consentimientoDeUnLead(body));
+    if (!consentimiento.ok) {
+      return NextResponse.json({ error: consentimiento.error }, { status: 400 });
+    }
+    const ahora = new Date();
 
     // Documentos subidos con permiso de CBF: sólo rutas emitidas para ESTE sitio y que ya existan.
     const documentosSubidos = leerDocumentosDelLead(documentos, siteId);
@@ -287,11 +300,8 @@ export async function POST(request: NextRequest) {
         .join("\n");
     }
 
-    // Registro de consentimiento (evidencia LFPDPPP): versión de documentos aceptada y fecha.
-    let consentStr = "No registrado (embudo anterior a la versión con consentimiento)";
-    if (consent && typeof consent === "object" && consent.version) {
-      consentStr = `Aviso de privacidad y datos sensibles aceptados — versión ${consent.version}, fecha ${consent.acceptedAt || new Date().toISOString()}`;
-    }
+    // Registro de consentimiento (evidencia LFPDPPP): lo guarda la base en sus columnas; aquí, lo que lee el asesor, con la hora de CBF.
+    const consentStr = textoDelConsentimiento(consentimiento.consentimiento, ahora);
 
     const demoPrefix = is_demo ? "[DEMO] " : "";
     const detallesAdicionalesText = `${demoPrefix}[Embudo de 6 Pasos - Sitio Satélite]
@@ -315,13 +325,14 @@ ${docsUrlsStr}
 CONSENTIMIENTO:
 • ${consentStr}`;
 
-    // 6. Insertar solicitud de lead calificado
-    const { data: newLead, error: insertError } = await supabase
-      .from("solicitudes")
-      .insert({
+    // 6. El lead, sus documentos y las autorizaciones de su formulario, en una llamada (`cbf_registrar_lead`). El estado (`nueva`) y el tipo
+    // de solicitante (`lead`) los pone la base.
+    const correoContacto = email.toLowerCase().trim();
+    const { data: leadId, error: insertError } = await supabase.rpc("cbf_registrar_lead", {
+      p_solicitud: {
         usuario_id: userId,
         nombre_contacto: nombre_completo,
-        correo_contacto: email.toLowerCase().trim(),
+        correo_contacto: correoContacto,
         telefono_contacto: telefono,
         tipo_operacion: mappedTipoOperacion,
         id_accion_propiedad: operacion.idAccionPropiedad,
@@ -338,46 +349,30 @@ CONSENTIMIENTO:
         detalles_adicionales: detallesAdicionalesText,
         presupuesto_min: presupuesto_min ? Math.round(parseFloat(String(presupuesto_min).replace(/,/g, ""))) : 0,
         presupuesto_max: presupuesto_max ? Math.round(parseFloat(String(presupuesto_max).replace(/,/g, ""))) : 0,
-        tipo_solicitante: "lead",
-        estado_solicitud: "nueva",
         organization_id: organizationId,
         source_site_id: siteId,
         site_intent: siteIntent,
         origen: "cbf_satellite_funnel",
-      })
-      .select()
-      .single();
+        ...columnasDelAviso(consentimiento.consentimiento, ahora),
+      },
+      // HPY-216 — la referencia de cada documento de este sitio (la tabla que el estatuto de borrado de la Suite extrae del día 30 al 90 y
+      // purga el día 90). Ver lib/site-files.ts.
+      p_documentos: referenciasDeDocumentos(supabaseUrl, siteId, documentosSubidos.documentos)
+        .map(({ tipo_documento, file_url }) => ({ tipo_documento, file_url })),
+    });
 
     if (insertError?.code === "PT429") {
       return NextResponse.json({ error: MENSAJE_DEL_TOPE }, { status: 429 });
     }
-    if (insertError) {
-      console.error("Error insertando solicitud de lead — code:", insertError.code, "| message:", insertError.message, "| details:", insertError.details, "| hint:", insertError.hint);
-      return NextResponse.json(
-        { error: "Error al registrar la solicitud en la base de datos central: " + insertError.message },
-        { status: 500 }
-      );
-    }
-
-    // HPY-216 — la referencia de cada documento de este sitio, en la tabla que sólo escribe el servidor y que el estatuto de borrado
-    // de la Suite registra (extracción del día 30 al 90, purga el día 90). Si no se puede guardar, la solicitud se deshace y el sitio
-    // la vuelve a mandar. Ver lib/site-files.ts.
-    const guardadas = await guardarReferenciasDelLead(
-      newLead.id,
-      referenciasDeDocumentos(supabaseUrl, siteId, documentosSubidos.documentos),
-      {
-        insertarReferencias: (filas) => supabase.from("solicitud_documentos_de_sitio").insert(filas),
-        borrarSolicitud: (id) => supabase.from("solicitudes").delete().eq("id", id),
-      }
-    );
-    if (!guardadas.ok) {
-      return NextResponse.json({ error: guardadas.error }, { status: 500 });
+    if (insertError || leadId === null || leadId === undefined) {
+      console.error("Error registrando solicitud de lead — code:", insertError?.code);
+      return NextResponse.json({ error: "No fue posible registrar la solicitud: vuelve a enviarla" }, { status: 500 });
     }
 
     // 7. Insertar notificación para alertas en tiempo real en el CRM (omitir en modo demo)
     if (is_demo) {
       return NextResponse.json(
-        { success: true, message: "Lead demo registrado (sin notificación al asesor)", data: { id: newLead.id } },
+        { success: true, message: "Lead demo registrado (sin notificación al asesor)", data: { id: leadId } },
         { status: 201 }
       );
     }
@@ -393,7 +388,7 @@ CONSENTIMIENTO:
         // (0 avisos de los leads de sitio en producción, 2026-12-08). La campana lleva `solicitud` a /requests sin id; el id va en metadata.
         entity_type: "solicitud",
         metadata: {
-          solicitud_id: newLead.id,
+          solicitud_id: leadId,
           tipo_operacion: mappedTipoOperacion,
           id_accion_propiedad: operacion.idAccionPropiedad,
           id_propiedad: propiedad?.id ?? null,
@@ -416,9 +411,9 @@ CONSENTIMIENTO:
         success: true,
         message: "Lead calificado registrado exitosamente en el CRM",
         data: {
-          id: newLead.id,
-          nombre_contacto: newLead.nombre_contacto,
-          correo_contacto: newLead.correo_contacto,
+          id: leadId,
+          nombre_contacto: nombre_completo,
+          correo_contacto: correoContacto,
         },
       },
       { status: 201 }

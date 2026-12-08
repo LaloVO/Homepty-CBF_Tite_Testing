@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  MENSAJE_DEL_TOPE_DE_SUBIDAS,
+  PROPOSITOS,
   apuntaARutaDeSitio,
   esRutaDelSitio,
-  guardarReferenciasDelLead,
   leerDocumentosDelLead,
   leerPedidoDeSubida,
   nombreSeguro,
@@ -80,6 +81,21 @@ test("cada propósito acepta sólo los tipos de su formulario", () => {
   }
 });
 
+test("los tipos de cada propósito son los que admite su bucket (HPY-195, IMPL-CBF-2): si uno cambia sin el otro, la subida firmada falla", () => {
+  // La lista de cada bucket vive en la Suite (`supabase/migrations/20261208120070_hpy195_a3_limites_de_buckets.sql`, `allowed_mime_types`, con
+  // 50 MB): el bucket rechaza un PUT con otro `Content-Type` aunque CBF lo haya firmado. Esta copia es la de esa migración, palabra por palabra.
+  const DEL_BUCKET = {
+    "documentos-leads": ["application/pdf", "image/jpeg", "image/png"],
+    "seller-inquiry-docs": ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "image/jpeg", "image/png"],
+    "seller-inquiry-images": ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/heic", "image/heif"],
+  };
+  for (const { bucket, tipos } of Object.values(PROPOSITOS)) {
+    assert.deepEqual([...tipos], DEL_BUCKET[bucket], bucket);
+  }
+  assert.equal(MENSAJE_DEL_TOPE_DE_SUBIDAS, "Recibimos muchos archivos desde este sitio; intenta más tarde.", "el texto del PT429 de la base");
+});
+
 test("la referencia guardada apunta al objeto con la forma que ya lee la Suite", () => {
   const ruta = rutaNueva(SITIO, "ine.pdf", UUID);
   assert.equal(referenciaDelArchivo("https://ref.supabase.co/", "documentos-leads", ruta),
@@ -136,44 +152,4 @@ test("referencias: sólo los archivos que CBF dejó subir a ESTE sitio, con la U
     assert.deepEqual(referenciasDeDocumentos(proyecto, SITIO, [{ clave: "identificacion", ruta }]), [], `no se ata al sitio: ${ruta}`);
   }
   assert.deepEqual(referenciasDeDocumentos(proyecto, SITIO, []), [], "sin documentos, sin referencias");
-});
-
-test("referencias: se guardan con su solicitud; si no se pueden guardar, la solicitud se deshace y el sitio la vuelve a mandar", async () => {
-  const proyecto = "https://ref.supabase.co";
-  const referencias = referenciasDeDocumentos(proyecto, SITIO, [
-    { clave: "identificacion", ruta: rutaNueva(SITIO, "ine.pdf", UUID) },
-    { clave: "comprobante_ingresos", ruta: rutaNueva(SITIO, "nomina.png", "1f8fad5b-d9cb-469f-a165-70867728950e") },
-  ]);
-  const baseFalsa = (errorAlInsertar = null, errorAlBorrar = null) => {
-    const llamadas = [];
-    return {
-      llamadas,
-      insertarReferencias: async (filas) => { llamadas.push(["insertar", filas]); return { error: errorAlInsertar }; },
-      borrarSolicitud: async (id) => { llamadas.push(["borrar", id]); return { error: errorAlBorrar }; },
-    };
-  };
-  const errores = [];
-  const consola = console.error;
-  console.error = (...args) => errores.push(args.map(String).join(" "));
-  try {
-    const bien = baseFalsa();
-    assert.deepEqual(await guardarReferenciasDelLead(41, referencias, bien), { ok: true });
-    assert.deepEqual(bien.llamadas, [["insertar", referencias.map((r) => ({ solicitud_id: 41, ...r }))]], "cada referencia, con su solicitud");
-
-    const sinDocumentos = baseFalsa();
-    assert.deepEqual(await guardarReferenciasDelLead(42, [], sinDocumentos), { ok: true });
-    assert.deepEqual(sinDocumentos.llamadas, [], "una solicitud sin documentos no escribe nada más");
-
-    const falla = baseFalsa({ code: "42P01" });
-    const r = await guardarReferenciasDelLead(43, referencias, falla);
-    assert.equal(r.ok, false);
-    assert.deepEqual(falla.llamadas.map(([que, valor]) => que === "borrar" ? [que, valor] : [que]), [["insertar"], ["borrar", 43]],
-      "nunca queda una solicitud con documentos fuera del estatuto");
-
-    const fallaTodo = baseFalsa({ code: "57014" }, { code: "57014" });
-    assert.equal((await guardarReferenciasDelLead(44, referencias, fallaTodo)).ok, false, "aunque deshacerla falle, el sitio recibe el error");
-  } finally {
-    console.error = consola;
-  }
-  assert.ok(errores.length >= 3 && errores.every((e) => !e.includes("storage/") && !e.includes("sitios/")), "los logs sólo llevan códigos");
 });
