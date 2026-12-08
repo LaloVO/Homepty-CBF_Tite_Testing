@@ -78,6 +78,26 @@ export function leerIdPropiedad(valor: unknown): number | null | undefined {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+/**
+ * El tipo de propiedad que el formulario escribió como texto («casa», «departamento»…), con los ids de `tipospropiedades`. `null` si el
+ * texto no nombra ninguno: el lead de compra o renta pone Casa por omisión (como siempre), pero la captación de un propietario no inventa
+ * lo que el propietario no declaró (HPY-195). «Casa» se mira al final para que «casa con local» siga siendo local, como antes.
+ */
+export function tipoPropiedadDeTexto(valor: unknown): number | null {
+  const texto = String(valor || "").toLowerCase().trim();
+  if (!texto) return null;
+  if (texto.includes("depto") || texto.includes("departamento")) return 2;
+  if (texto.includes("terreno")) return 3;
+  if (texto.includes("oficina")) return 4;
+  if (texto.includes("local")) return 5;
+  if (texto.includes("bodega")) return 6;
+  if (texto.includes("loft")) return 7;
+  if (texto.includes("lote")) return 8;
+  if (texto.includes("nave") || texto.includes("industrial")) return 9;
+  if (texto.includes("casa")) return 1;
+  return null;
+}
+
 export interface OperacionCatalogo { id: number; nombre: string | null; codigo: string | null }
 
 /**

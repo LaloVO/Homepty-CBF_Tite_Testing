@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authMiddleware, getInventoryUserIds } from "@/lib/auth";
-import { leerIdPropiedad, resolverOperacionDelLead } from "@/lib/lead-operation";
+import { leerIdPropiedad, resolverOperacionDelLead, tipoPropiedadDeTexto } from "@/lib/lead-operation";
+import { cuerpoDeCaptacionDesdeLead } from "@/lib/seller-inquiry";
+import { MENSAJE_DEL_TOPE, registrarCaptacionDelSitio } from "@/lib/seller-inquiry-server";
 import { apuntaARutaDeSitio, guardarReferenciasDelLead, leerDocumentosDelLead, referenciaDelArchivo, referenciasDeDocumentos } from "@/lib/site-files";
 import { verificarArchivosSubidos } from "@/lib/site-files-server";
 import { supabase, supabaseUrl } from "@/lib/supabase";
@@ -10,7 +12,14 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/cbf/leads
  * Registra un lead calificado de 6 pasos procedente del sitio satélite.
- * 
+ *
+ * HPY-195 (DISENO D7): con `lead_kind: "seller"` ya no crea una `solicitudes`. El propietario va a
+ * `/requests/vendedores` (decisión del owner del 2026-10-13: no se unen bandejas) por la misma función
+ * que `POST /api/cbf/seller-inquiries`, con la misma forma de respuesta que antes, para que el formulario
+ * publicado del shell de sitios no se rompa. El aviso al asesor lo da la base al registrar la captación.
+ *
+ * Tope por sitio (HPY-195, DISENO D7): la base rechaza la solicitud número 11 de un sitio en una hora (o
+ * la 51 en un día) con `PT429`; aquí se responde 429.
  * Headers requeridos:
  * - Authorization: Bearer <cbf_api_key>
  */
@@ -66,6 +75,54 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (lead_kind === "seller") {
+      // HPY-205: una captación no nace de una ficha publicada (se conserva la respuesta de antes).
+      const idPropiedadSeller = leerIdPropiedad(id_propiedad);
+      if (idPropiedadSeller === null) {
+        return NextResponse.json({ error: "id_propiedad inválido" }, { status: 400 });
+      }
+      if (idPropiedadSeller !== undefined) {
+        return NextResponse.json(
+          { error: "La captación de propietarios no se liga a una ficha publicada" },
+          { status: 400 }
+        );
+      }
+      // Una captación avisa al asesor y despierta a su agente: no hay captación «de demostración».
+      if (is_demo) {
+        return NextResponse.json({ error: "Una captación de propietario no se registra como demostración" }, { status: 400 });
+      }
+      // Los documentos de un propietario se suben con permiso de CBF para la captación (`seller_document`) y se
+      // registran en `POST /api/cbf/seller-inquiries`; uno de lead (`documentos-leads`) no se puede ligar a ella.
+      const conDocumentos = [documentos, documentos_urls].some(
+        (valor) => valor && typeof valor === "object" && Object.keys(valor).length > 0
+      );
+      if (conDocumentos) {
+        return NextResponse.json(
+          { error: "Los documentos de una captación se suben para la captación y se envían a POST /api/cbf/seller-inquiries" },
+          { status: 400 }
+        );
+      }
+      const registrada = await registrarCaptacionDelSitio(
+        cuerpoDeCaptacionDesdeLead(body, tipoPropiedadDeTexto(tipo_propiedad)),
+        { userId, siteId, organizationId }
+      );
+      if (!registrada.ok) {
+        return NextResponse.json({ error: registrada.error }, { status: registrada.status });
+      }
+      return NextResponse.json(
+        {
+          success: true,
+          message: "Captación de propietario registrada",
+          data: {
+            id: registrada.id,
+            nombre_contacto: registrada.fila.nombre_completo,
+            correo_contacto: registrada.fila.email,
+          },
+        },
+        { status: 201 }
+      );
+    }
+
     // Documentos subidos con permiso de CBF: sólo rutas emitidas para ESTE sitio y que ya existan.
     const documentosSubidos = leerDocumentosDelLead(documentos, siteId);
     if (!documentosSubidos.ok) {
@@ -85,12 +142,6 @@ export async function POST(request: NextRequest) {
     const idPropiedad = leerIdPropiedad(id_propiedad);
     if (idPropiedad === null) {
       return NextResponse.json({ error: "id_propiedad inválido" }, { status: 400 });
-    }
-    if (lead_kind === "seller" && idPropiedad !== undefined) {
-      return NextResponse.json(
-        { error: "La captación de propietarios no se liga a una ficha publicada" },
-        { status: 400 }
-      );
     }
     let propiedad: { id: number; id_tipo_accion: number | null } | null = null;
     if (idPropiedad !== undefined) {
@@ -136,26 +187,8 @@ export async function POST(request: NextRequest) {
     const mappedTipoOperacion = operacion.tipoOperacionLegacy;
     const siteIntent = operacion.siteIntent;
 
-    // 3. Mapear tipo_propiedad string a tipo_propiedad_id (número)
-    const propertyTypeStr = String(tipo_propiedad || "").toLowerCase().trim();
-    let tipoPropiedadId = 1; // Casa por defecto
-    if (propertyTypeStr.includes("depto") || propertyTypeStr.includes("departamento")) {
-      tipoPropiedadId = 2;
-    } else if (propertyTypeStr.includes("terreno")) {
-      tipoPropiedadId = 3;
-    } else if (propertyTypeStr.includes("oficina")) {
-      tipoPropiedadId = 4;
-    } else if (propertyTypeStr.includes("local")) {
-      tipoPropiedadId = 5;
-    } else if (propertyTypeStr.includes("bodega")) {
-      tipoPropiedadId = 6;
-    } else if (propertyTypeStr.includes("loft")) {
-      tipoPropiedadId = 7;
-    } else if (propertyTypeStr.includes("lote")) {
-      tipoPropiedadId = 8;
-    } else if (propertyTypeStr.includes("nave") || propertyTypeStr.includes("industrial")) {
-      tipoPropiedadId = 9;
-    }
+    // 3. Mapear tipo_propiedad string a tipo_propiedad_id (número); Casa por defecto en un lead de compra o renta.
+    const tipoPropiedadId = tipoPropiedadDeTexto(tipo_propiedad) ?? 1;
 
     // 4. Buscar y mapear el ID del Estado y de la Ciudad en la base de datos
     let finalEstadoId = 7; // CDMX por defecto
@@ -261,7 +294,7 @@ export async function POST(request: NextRequest) {
     }
 
     const demoPrefix = is_demo ? "[DEMO] " : "";
-    const detallesAdicionalesText = `${demoPrefix}[${siteIntent === "seller" ? "Captación de propiedad" : "Embudo de 6 Pasos"} - Sitio Satélite]
+    const detallesAdicionalesText = `${demoPrefix}[Embudo de 6 Pasos - Sitio Satélite]
 USO Y DESTINO:
 • Uso principal: ${uso_destino || "No especificado"}
 • Detalles del uso: ${detalles_uso || "Ninguno"}
@@ -315,6 +348,9 @@ CONSENTIMIENTO:
       .select()
       .single();
 
+    if (insertError?.code === "PT429") {
+      return NextResponse.json({ error: MENSAJE_DEL_TOPE }, { status: 429 });
+    }
     if (insertError) {
       console.error("Error insertando solicitud de lead — code:", insertError.code, "| message:", insertError.message, "| details:", insertError.details, "| hint:", insertError.hint);
       return NextResponse.json(
@@ -351,13 +387,13 @@ CONSENTIMIENTO:
       .insert({
         user_id: userId,
         type: "nueva_solicitud",
-        title: siteIntent === "seller" ? "Propiedad para captación" : "Búsqueda Inteligente Recibida",
-        body: siteIntent === "seller"
-          ? `${nombre_completo} solicitó seguimiento para vender una propiedad desde tu sitio satélite.`
-          : `${nombre_completo} completó el embudo calificado de 6 pasos en tu sitio satélite.`,
+        title: "Búsqueda Inteligente Recibida",
+        body: `${nombre_completo} completó el embudo calificado de 6 pasos en tu sitio satélite.`,
+        // `notifications.entity_id` es uuid y el id de una solicitud es un número: con él la notificación no se guardaba nunca
+        // (0 avisos de los leads de sitio en producción, 2026-12-08). La campana lleva `solicitud` a /requests sin id; el id va en metadata.
         entity_type: "solicitud",
-        entity_id: String(newLead.id),
         metadata: {
+          solicitud_id: newLead.id,
           tipo_operacion: mappedTipoOperacion,
           id_accion_propiedad: operacion.idAccionPropiedad,
           id_propiedad: propiedad?.id ?? null,

@@ -83,12 +83,20 @@ function harness({ referencias = "ok", deshacer = "ok" } = {}) {
   });
   const contexto = { siteId: SITIO, userId: ASESOR, organizationId: null, accessBasis: "legacy_grant" };
   const supabase = { supabase: client, supabaseUrl: PROYECTO };
+  const siteFiles = loadModule("lib/site-files.ts", {});
+  const siteFilesServer = loadModule("lib/site-files-server.ts", { "@/lib/supabase": supabase });
+  const sellerInquiry = loadModule("lib/seller-inquiry.ts", {});
   const { POST } = loadModule("app/api/cbf/leads/route.ts", {
     "next/server": { NextRequest, NextResponse },
     "@/lib/auth": { authMiddleware: async () => contexto, getInventoryUserIds: async () => [ASESOR] },
     "@/lib/lead-operation": loadModule("lib/lead-operation.ts", {}),
-    "@/lib/site-files": loadModule("lib/site-files.ts", {}),
-    "@/lib/site-files-server": loadModule("lib/site-files-server.ts", { "@/lib/supabase": supabase }),
+    "@/lib/seller-inquiry": sellerInquiry,
+    // HPY-195: la ruta de leads arma la captación de un propietario con la función común de /seller-inquiries.
+    "@/lib/seller-inquiry-server": loadModule("lib/seller-inquiry-server.ts", {
+      "@/lib/seller-inquiry": sellerInquiry, "@/lib/site-files": siteFiles, "@/lib/site-files-server": siteFilesServer, "@/lib/supabase": supabase,
+    }),
+    "@/lib/site-files": siteFiles,
+    "@/lib/site-files-server": siteFilesServer,
     "@/lib/supabase": supabase,
   });
   const escrituras = () => peticiones.filter((p) => p.metodo !== "GET" && p.metodo !== "HEAD")

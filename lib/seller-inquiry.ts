@@ -134,3 +134,116 @@ export function leerCaptacion(body: unknown, opciones: { rutaValida: (ruta: unkn
 
   return { ok: true, captacion: { fila, imagenes, documentos, amenidades } };
 }
+
+/**
+ * HPY-195 (DISENO D7; owner, entrada 111): el aviso de privacidad, el consentimiento expreso y la autorización de contacto por canal
+ * viajan en el mismo POST que la captación (`consentimiento: { aviso_version, acepta_aviso, canales }`). Hoy los sitios recogen datos y
+ * documentos patrimoniales sin aviso ni consentimiento; desde aquí CBF guarda qué aviso se aceptó, cuándo (la hora de CBF, nunca la del
+ * navegador) y por qué canales autorizó el propietario que su asesor le escriba sobre esta solicitud.
+ *
+ * - `aviso_version` sólo de esta lista fija: el aviso de Homepty.com que los sitios enlazan (`https://homepty.com/privacidad`), con la
+ *   versión que Welcome pone en sus recibos (`CONSENT_POLICY_VERSION`), y la casilla del shell de sitios (`site-shell-1.1`, la que manda
+ *   `/leads` con `lead_kind=seller`). Una versión nueva entra aquí con su prueba; una desconocida no se registra como aceptada.
+ * - `acepta_aviso` tiene que ser `true`: quien dijo que no, no deja captación.
+ * - `canales` ⊆ {email, whatsapp}; ninguno es válido (aceptó el aviso pero no autorizó que le escriban).
+ *
+ * Mientras los siete sitios publicados no manden el consentimiento, una captación sin él se sigue registrando (sin columnas de
+ * consentimiento: la Suite la ve como «sin autorización» y Captación no contacta; DISENO D4). El cierre de D7 (su propio commit y su propio
+ * `master`, cuando los siete sitios estén publicados) la rechaza: `CONSENTIMIENTO_EXIGIDO = true`.
+ */
+export const AVISOS_DE_PRIVACIDAD = ["homepty-privacy-2026-09-06", "site-shell-1.1"] as const;
+export const CANALES_DE_CONTACTO = ["email", "whatsapp"] as const;
+export const CONSENTIMIENTO_EXIGIDO = false;
+
+export type CanalDeContacto = (typeof CANALES_DE_CONTACTO)[number];
+export interface ConsentimientoLeido {
+  aviso_version: (typeof AVISOS_DE_PRIVACIDAD)[number];
+  canales_autorizados: CanalDeContacto[];
+}
+export type ResultadoConsentimiento = { ok: true; consentimiento: ConsentimientoLeido | null } | { ok: false; error: string };
+
+export function leerConsentimiento(valor: unknown, opciones: { exigido?: boolean } = {}): ResultadoConsentimiento {
+  const exigido = opciones.exigido ?? CONSENTIMIENTO_EXIGIDO;
+  if (valor === undefined || valor === null) {
+    return exigido
+      ? { ok: false, error: "Para enviar la solicitud hace falta aceptar el aviso de privacidad (consentimiento.acepta_aviso)" }
+      : { ok: true, consentimiento: null };
+  }
+  if (typeof valor !== "object" || Array.isArray(valor)) return { ok: false, error: "consentimiento debe ser un objeto" };
+  const datos = valor as Record<string, unknown>;
+  if (datos.acepta_aviso !== true) {
+    return { ok: false, error: "Para enviar la solicitud hace falta aceptar el aviso de privacidad (consentimiento.acepta_aviso)" };
+  }
+  const version = AVISOS_DE_PRIVACIDAD.find((v) => v === datos.aviso_version);
+  if (!version) return { ok: false, error: "consentimiento.aviso_version no es un aviso de privacidad conocido" };
+  const canales: CanalDeContacto[] = [];
+  if (datos.canales !== undefined) {
+    if (!Array.isArray(datos.canales)) return { ok: false, error: "consentimiento.canales debe ser una lista" };
+    for (const canal of datos.canales) {
+      const conocido = CANALES_DE_CONTACTO.find((c) => c === canal);
+      if (!conocido) return { ok: false, error: "consentimiento.canales sólo admite email y whatsapp" };
+      if (!canales.includes(conocido)) canales.push(conocido);
+    }
+  }
+  // Orden fijo: la misma autorización se guarda igual venga en el orden que venga.
+  canales.sort((a, b) => CANALES_DE_CONTACTO.indexOf(a) - CANALES_DE_CONTACTO.indexOf(b));
+  return { ok: true, consentimiento: { aviso_version: version, canales_autorizados: canales } };
+}
+
+/** El sitio que mandó la captación, tal como lo resolvió `authMiddleware` con su llave (nunca el cuerpo). */
+export interface SitioDeLaCaptacion {
+  userId: string;
+  siteId: string;
+  organizationId: string | null;
+}
+
+/**
+ * La fila de `seller_inquiries` que CBF escribe (HPY-195, DISENO D7 y D18): lo que declaró el propietario, más lo que sólo CBF sabe y el
+ * cuerpo nunca decide: el asesor (el titular del sitio), el sitio (`source_site_id`), su organización y el origen `cbf_satellite`. Con
+ * consentimiento, su versión, la hora de CBF y los canales; sin él, esas columnas no se escriben (quedan nulas: «no se sabe», distinto de
+ * una lista vacía, que es «aceptó el aviso y no autorizó ningún canal»).
+ */
+export function filaDeLaCaptacion(
+  captacion: CaptacionLeida,
+  consentimiento: ConsentimientoLeido | null,
+  sitio: SitioDeLaCaptacion,
+  ahora: Date,
+): Record<string, unknown> {
+  const fila: Record<string, unknown> = {
+    ...captacion.fila,
+    advisor_user_id: sitio.userId,
+    source_site_id: sitio.siteId,
+    organization_id: sitio.organizationId,
+    origen: "cbf_satellite",
+  };
+  if (consentimiento) {
+    fila.aviso_version = consentimiento.aviso_version;
+    fila.aviso_aceptado_en = ahora.toISOString();
+    fila.canales_autorizados = consentimiento.canales_autorizados;
+  }
+  return fila;
+}
+
+/**
+ * HPY-195 (DISENO D7): `POST /api/cbf/leads` con `lead_kind=seller` deja de crear una `solicitudes` (los propietarios van a
+ * `/requests/vendedores`, decisión del owner del 2026-10-13) y arma la misma captación que `/seller-inquiries`, con el cuerpo que manda el
+ * shell de sitios (`cassou-hipotecas-cbf`, `src/product-shell/pages.tsx:134-164`): contacto, el tipo de propiedad que escribió, la zona como
+ * referencia de ubicación, sus detalles como descripción y la casilla del aviso (`consent.version`) como aviso aceptado, sin canales (el
+ * shell no los pide). Nada se infiere: un tipo que no reconoce el catálogo queda sin tipo, nunca «Casa» por omisión, y sin operación (el shell
+ * no la pregunta al propietario).
+ */
+export function cuerpoDeCaptacionDesdeLead(body: Record<string, unknown>, idTipoPropiedad: number | null): Record<string, unknown> {
+  const consent = body.consent && typeof body.consent === "object" ? (body.consent as Record<string, unknown>) : null;
+  const cuerpo: Record<string, unknown> = {
+    nombre_completo: body.nombre_completo,
+    email: body.email,
+    telefono: body.telefono,
+    descripcion_propiedad: body.estilo_vida_descripcion,
+    referencias: body.zonas_especificas,
+  };
+  if (idTipoPropiedad !== null) cuerpo.id_tipo_propiedad = idTipoPropiedad;
+  if (consent && typeof consent.version === "string" && consent.version.trim()) {
+    cuerpo.consentimiento = { aviso_version: consent.version.trim(), acepta_aviso: true, canales: [] };
+  }
+  return cuerpo;
+}

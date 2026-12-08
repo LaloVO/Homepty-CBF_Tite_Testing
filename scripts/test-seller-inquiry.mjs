@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { leerConsultaDeCatalogo } from "../lib/site-catalogs.ts";
-import { leerCaptacion } from "../lib/seller-inquiry.ts";
+import { tipoPropiedadDeTexto } from "../lib/lead-operation.ts";
+import {
+  AVISOS_DE_PRIVACIDAD, CONSENTIMIENTO_EXIGIDO, cuerpoDeCaptacionDesdeLead, filaDeLaCaptacion, leerCaptacion, leerConsentimiento,
+} from "../lib/seller-inquiry.ts";
 
 /*
  * Por qué importa (owner, 2026-10-16): la captación ya no la escribe el sitio con la llave anónima;
@@ -60,4 +63,72 @@ test("catálogos: sólo los conocidos; ciudades siempre por estado", () => {
   assert.equal(leerConsultaDeCatalogo("ciudades", new URLSearchParams()).status, 400, "no se descarga el país entero");
   assert.equal(leerConsultaDeCatalogo("usuarios", new URLSearchParams()).status, 404, "no es un proxy a cualquier tabla");
   assert.equal(leerConsultaDeCatalogo("constructor", new URLSearchParams()).status, 404);
+});
+
+/*
+ * HPY-195 (DISENO D7; owner, entrada 111): el aviso, el consentimiento expreso y la autorización por canal viajan en el mismo POST. Estas
+ * pruebas fallan si un «no acepto» o un aviso desconocido se registran como aceptados, si un canal que no existe se guarda como autorizado,
+ * si el sitio, el asesor o el origen vuelven a salir del cuerpo, o si el cierre deja de exigir el aviso.
+ */
+const SITIO = { userId: "asesor-del-token", siteId: "sitio-del-token", organizationId: "organizacion-del-sitio" };
+const AHORA = new Date("2026-12-08T10:00:00.000Z");
+
+test("consentimiento: sólo un sí expreso a un aviso conocido, con los canales que existen, sin repetidos y en orden fijo", () => {
+  assert.deepEqual(leerConsentimiento({ aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: true, canales: ["whatsapp", "email", "whatsapp"] }), {
+    ok: true, consentimiento: { aviso_version: "homepty-privacy-2026-09-06", canales_autorizados: ["email", "whatsapp"] },
+  });
+  assert.deepEqual(leerConsentimiento({ aviso_version: "site-shell-1.1", acepta_aviso: true }).consentimiento,
+    { aviso_version: "site-shell-1.1", canales_autorizados: [] }, "aceptó el aviso y no autorizó canales");
+  assert.deepEqual([...AVISOS_DE_PRIVACIDAD], ["homepty-privacy-2026-09-06", "site-shell-1.1"], "la lista fija de avisos");
+  for (const [caso, valor] of [
+    ["no aceptó", { aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: false }],
+    ["sin acepta_aviso", { aviso_version: "homepty-privacy-2026-09-06" }],
+    ["sí como texto", { aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: "sí" }],
+    ["aviso desconocido", { aviso_version: "homepty-privacy-2020-01-01", acepta_aviso: true }],
+    ["sin versión", { acepta_aviso: true }],
+    ["canal desconocido", { aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: true, canales: ["telefono"] }],
+    ["canales no lista", { aviso_version: "homepty-privacy-2026-09-06", acepta_aviso: true, canales: { email: true } }],
+    ["lista", []],
+    ["texto", "acepto"],
+  ]) {
+    assert.equal(leerConsentimiento(valor).ok, false, caso);
+  }
+});
+
+test("consentimiento: sin él, hoy se registra sin consentimiento (los sitios publicados todavía no lo mandan); el cierre lo exige", () => {
+  assert.equal(CONSENTIMIENTO_EXIGIDO, false, "antes del cierre de D7");
+  assert.deepEqual(leerConsentimiento(undefined), { ok: true, consentimiento: null });
+  assert.deepEqual(leerConsentimiento(null), { ok: true, consentimiento: null });
+  assert.equal(leerConsentimiento(undefined, { exigido: true }).ok, false, "el cierre rechaza la captación sin aviso aceptado");
+});
+
+test("fila de la captación: el asesor, el sitio, la organización y el origen son los del token; el aviso, con la hora de CBF", () => {
+  const leida = leerCaptacion({ ...CONTACTO, advisor_user_id: "otro", source_site_id: "otro", origen: "homepty_com", aviso_aceptado_en: "2020-01-01" }, { rutaValida });
+  const con = filaDeLaCaptacion(leida.captacion, { aviso_version: "homepty-privacy-2026-09-06", canales_autorizados: ["email"] }, SITIO, AHORA);
+  assert.equal(con.advisor_user_id, "asesor-del-token");
+  assert.equal(con.source_site_id, "sitio-del-token");
+  assert.equal(con.organization_id, "organizacion-del-sitio");
+  assert.equal(con.origen, "cbf_satellite");
+  assert.equal(con.aviso_version, "homepty-privacy-2026-09-06");
+  assert.equal(con.aviso_aceptado_en, "2026-12-08T10:00:00.000Z");
+  assert.deepEqual(con.canales_autorizados, ["email"]);
+  const sin = filaDeLaCaptacion(leida.captacion, null, SITIO, AHORA);
+  assert.deepEqual(Object.keys(sin).filter((k) => ["aviso_version", "aviso_aceptado_en", "canales_autorizados"].includes(k)), [],
+    "sin consentimiento, sus columnas no se escriben: nulas no es «sin canales»");
+});
+
+test("/leads seller: el cuerpo del shell se vuelve una captación sin inventar operación ni tipo", () => {
+  const cuerpo = cuerpoDeCaptacionDesdeLead({
+    ...CONTACTO, tipo_operacion: "compra", zonas_especificas: "Centro", estilo_vida_descripcion: "Jardín", consent: { version: "site-shell-1.1", acceptedAt: "x" },
+  }, null);
+  assert.deepEqual(cuerpo, {
+    ...CONTACTO, descripcion_propiedad: "Jardín", referencias: "Centro",
+    consentimiento: { aviso_version: "site-shell-1.1", acepta_aviso: true, canales: [] },
+  });
+  assert.equal(cuerpoDeCaptacionDesdeLead({ ...CONTACTO }, 2).id_tipo_propiedad, 2);
+  assert.equal(Object.hasOwn(cuerpoDeCaptacionDesdeLead({ ...CONTACTO, consent: {} }, null), "consentimiento"), false, "sin versión no hay aviso aceptado");
+  assert.equal(tipoPropiedadDeTexto("Casa con local"), 5, "el lead de compra conserva su clasificación de antes");
+  assert.equal(tipoPropiedadDeTexto("casa"), 1);
+  assert.equal(tipoPropiedadDeTexto("Rancho"), null, "sin tipo, nunca Casa por omisión");
+  assert.equal(tipoPropiedadDeTexto(""), null);
 });

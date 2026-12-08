@@ -77,7 +77,9 @@ test("la ruta guarda los tres datos, liga sólo propiedades del sitio y no liga 
   assert.match(route, /id_propiedad: propiedad\?\.id \?\? null,/);
   assert.match(route, /site_intent: siteIntent,/);
   assert.match(route, /\.in\("id_usuario", await getInventoryUserIds\(authResult\)\)/);
-  assert.match(route, /lead_kind === "seller" && idPropiedad !== undefined/);
+  // HPY-195: la captación de un propietario sale por su propia rama (a /seller-inquiries) y sigue sin ligarse a una ficha.
+  assert.match(route, /if \(lead_kind === "seller"\) \{\n\s+\/\/ HPY-205: una captación no nace de una ficha publicada[^\n]*\n\s+const idPropiedadSeller = leerIdPropiedad\(id_propiedad\);/);
+  assert.match(route, /if \(idPropiedadSeller !== undefined\) \{\n\s+return NextResponse\.json\(\n\s+\{ error: "La captación de propietarios no se liga a una ficha publicada" \}/);
   assert.match(route, /if \(!enCatalogo\) propiedad = \{ \.\.\.data, id_tipo_accion: null \};/,
     "una operación fuera del catálogo no tumba el insert (FK de solicitudes.id_accion_propiedad): el lead no se pierde");
   assert.doesNotMatch(route, /tipo_operacion === "renta" \? "Rentar" : "Comprar"/);
