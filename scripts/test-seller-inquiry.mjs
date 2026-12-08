@@ -95,11 +95,11 @@ test("consentimiento: sólo un sí expreso a un aviso conocido, con los canales 
   }
 });
 
-test("consentimiento: sin él, hoy se registra sin consentimiento (los sitios publicados todavía no lo mandan); el cierre lo exige", () => {
-  assert.equal(CONSENTIMIENTO_EXIGIDO, false, "antes del cierre de D7");
-  assert.deepEqual(leerConsentimiento(undefined), { ok: true, consentimiento: null });
-  assert.deepEqual(leerConsentimiento(null), { ok: true, consentimiento: null });
-  assert.equal(leerConsentimiento(undefined, { exigido: true }).ok, false, "el cierre rechaza la captación sin aviso aceptado");
+test("consentimiento (cierre de D7): sin el aviso aceptado no hay captación", () => {
+  assert.equal(CONSENTIMIENTO_EXIGIDO, true, "los siete sitios en uso ya mandan el aviso: CBF lo exige");
+  assert.equal(leerConsentimiento(undefined).ok, false);
+  assert.equal(leerConsentimiento(null).ok, false);
+  assert.deepEqual(leerConsentimiento(undefined, { exigido: false }), { ok: true, consentimiento: null }, "lo de antes del cierre, sólo si se pide");
 });
 
 test("fila de la captación: el asesor, el sitio, la organización y el origen son los del token; el aviso, con la hora de CBF", () => {

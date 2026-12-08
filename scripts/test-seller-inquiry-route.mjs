@@ -170,16 +170,12 @@ test("captación del sitio: asesor, sitio, organización y origen salen del toke
     [`seller-inquiry-images/${RUTA_FOTO}`, `seller-inquiry-docs/${RUTA_DOC}`], "cada archivo se verificó antes de escribir");
 });
 
-test("captación del sitio: un sitio publicado de antes (sin consentimiento) sigue registrando, sin columnas de consentimiento", async () => {
+test("captación del sitio (cierre de D7): sin el aviso aceptado no hay captación ni llega a la base", async () => {
   const api = rutas();
   const respuesta = await api.captacion({ ...CONTACTO });
-  assert.equal(respuesta.status, 201);
-  const fila = api.llamada().p_captacion;
-  for (const columna of ["aviso_version", "aviso_aceptado_en", "canales_autorizados"]) {
-    assert.equal(Object.hasOwn(fila, columna), false, `${columna}: «no se sabe», nunca una autorización`);
-  }
-  assert.equal(fila.source_site_id, SITIO, "el sitio, la organización y el origen se guardan siempre");
-  assert.equal(fila.origen, "cbf_satellite");
+  assert.equal(respuesta.status, 400);
+  assert.deepEqual(await respuesta.json(), { error: "Para enviar la solicitud hace falta aceptar el aviso de privacidad (consentimiento.acepta_aviso)" });
+  assert.deepEqual(api.escrituras(), []);
 });
 
 test("captación del sitio: un consentimiento que no es un sí no deja captación ni llega a la base", async () => {
@@ -248,7 +244,7 @@ test("/leads con lead_kind=seller: arma la misma captación (no una solicitud) y
 
 test("/leads con lead_kind=seller: un tipo que el catálogo no conoce queda sin tipo (nunca Casa por omisión)", async () => {
   const api = rutas();
-  assert.equal((await api.lead({ lead_kind: "seller", ...CONTACTO, tipo_propiedad: "Rancho" })).status, 201);
+  assert.equal((await api.lead({ lead_kind: "seller", ...CONTACTO, tipo_propiedad: "Rancho", consent: { version: "site-shell-1.1" } })).status, 201);
   assert.equal(Object.hasOwn(api.llamada().p_captacion, "id_tipo_propiedad"), false);
 });
 
@@ -267,9 +263,16 @@ test("/leads con lead_kind=seller: ficha, demostración o documentos de lead se 
   }
 });
 
+test("/leads con lead_kind=seller (cierre de D7): sin la casilla del aviso no hay captación", async () => {
+  const api = rutas();
+  const respuesta = await api.lead({ lead_kind: "seller", ...CONTACTO, documentos_urls: {} });
+  assert.equal(respuesta.status, 400);
+  assert.deepEqual(api.escrituras(), []);
+});
+
 test("/leads con lead_kind=seller: el tope de la base también es un 429", async () => {
   const api = rutas({ rpc: "tope" });
-  const respuesta = await api.lead({ lead_kind: "seller", ...CONTACTO });
+  const respuesta = await api.lead({ lead_kind: "seller", ...CONTACTO, consent: { version: "site-shell-1.1" } });
   assert.equal(respuesta.status, 429);
   assert.deepEqual(await respuesta.json(), { error: "Recibimos muchas solicitudes desde este sitio; intenta más tarde." });
 });
