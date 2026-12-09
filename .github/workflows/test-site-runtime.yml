@@ -1,0 +1,32 @@
+# Las pruebas del runtime de los sitios (`pnpm test:site-runtime`) en cada push y pull request, como el guardia de llaves.
+# HPY-195, FIX-195-C (REV-195-CONSUMIDORES F7; owner, entradas 111 y 118): las reglas de la captación y del lead de los sitios (el aviso y su
+# hora de CBF, el sitio, la organización y el origen del token, el tope por sitio, el tope de subidas, los tipos de cada bucket, `/leads` de un
+# propietario, la llave de cada sitio) sólo las vigilaba quien corría las pruebas a mano; la Suite ya lo aprendió en 194 (`test:captacion` en
+# su `aws.yml`). Las pruebas no necesitan .env, credenciales, base ni servidor: corren el código real de las rutas con supabase-js real y un
+# transporte falso. Vercel publica `master` por su cuenta: este flujo no lo detiene, así que la petición de `master` cita su corrida en verde
+# de la cabeza que pide. Las acciones van fijadas por el SHA de commit que usa `llaves-supabase.yml` (checkout v4.4.0, pnpm/action-setup
+# v4.3.0, setup-node v4.4.0); el checkout no deja guardado el token de GitHub.
+name: Pruebas del runtime de los sitios
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: pnpm test:site-runtime
+        run: pnpm test:site-runtime
