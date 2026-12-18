@@ -58,7 +58,7 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
   sí hizo falta `fetchCache = 'force-no-store'`.
 - No hay sitemap ni robots en el repo.
 
-## Verificación (cabeza de código: la de este README)
+## Verificación (cabeza e2546a1; el código de `lib/` y `app/` es el de bb8aec8, lo de después son pruebas y evidencia)
 
 | Qué | Resultado |
 | --- | --- |
@@ -133,7 +133,7 @@ Los 6 hallazgos de la segunda quedaron cerrados en el código; quedaban tres men
 - [x] Arreglo y prueba (6b4f9ef); el falso a `scripts/postgrest-falso.mjs`, mutaciones y la instantánea (5310239, 3f39ac9); README (1e0255e).
 - [x] Revisión independiente: CAMBIOS REQUERIDOS (`revision/REVIEW.md`); atendida en acbb476.
 - [x] Segunda revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-2.md`); atendida en bb8aec8.
-- [x] Tercera revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-3.md`), tres menores; atendida en la cabeza de este README.
+- [x] Tercera revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-3.md`), tres menores; atendida en e2546a1.
 - [ ] Producción (`master` en Vercel), con la autorización del owner (agente principal). Al desplegar: `GET /api/cbf/properties?limit=100`
       (y `offset=100`) con la llave de `ruth-flores` debe dar `total` igual al `con_la_regla` de `regla.sql` corrido ese día (153 el
       2026-12-18; si la Suite ya marcó las 13 `eliminado` sigue igual, porque ya no cuentan), ninguna de las 13, y
