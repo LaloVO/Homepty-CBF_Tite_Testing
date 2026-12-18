@@ -28,7 +28,7 @@ const { NextRequest, NextResponse } = require("next/server");
 
 const PROYECTO = "https://fixture.supabase.co";
 const SITIO = "52a40ed8-afe3-4a9a-976c-735d2ae93406";
-const RUTH = "52a29e2b-0000-4000-8000-0000000000a5";
+const RUTH = "a5a5a5a5-0000-4000-8000-0000000000a5";
 const OTRA = "6f1c0d3e-0000-4000-8000-0000000000b7";
 
 function loadModule(relativePath, dependencies) {
