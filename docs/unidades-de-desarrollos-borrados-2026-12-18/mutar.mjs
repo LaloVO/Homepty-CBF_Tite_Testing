@@ -31,7 +31,7 @@ const MUTACIONES = [
         "conOperacionPublicada((data || []).filter((fila: { parent_id?: unknown }) => fila.parent_id == null || new RegExp(`[(,]${fila.parent_id}[,)]`).test(conDesarrolloPublicado)).map(proyectarPropiedadPublica), catalogo || [])"],
     ] },
   { id: "C05", regla: "las lecturas previas sin páginas: sólo la primera respuesta (el max-rows las corta)", archivo: POLITICA,
-    cambios: [["    filas.push(...data);\n    desde += data.length;\n    total = count ?? 0;\n", "    filas.push(...data);\n    break;\n"]] },
+    cambios: [["    filas.push(...data);\n    desde += data.length;\n    total = typeof count === \"number\" && Number.isFinite(count) ? count : desde + 1;\n", "    filas.push(...data);\n    break;\n"]] },
   // ── Por id ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   { id: "C06", regla: "por id sin la condición del desarrollo (la regla sólo en la lista)", archivo: FICHA,
     cambios: [["    if (parentIdDeLaFila != null) {", "    if (false) {"]] },
@@ -71,6 +71,15 @@ const MUTACIONES = [
     cambios: [["      .or(APPROVAL_GATE)\n      .order(\"id\", { ascending: true })\n      .range(desde, hasta),\n  );\n  return { publicados", "      .or(APPROVAL_GATE)\n      .range(desde, hasta),\n  );\n  return { publicados"]] },
   { id: "C22", regla: "el grid del constructor reconoce las unidades sólo por is_unit", archivo: "lib/db.ts",
     cambios: [["      .is(\"parent_id\", null) // Una unidad es la que tiene desarrollo (entradas 177 y 178), aunque su `is_unit` no lo diga\n", ""]] },
+  // ── Segunda revisión del 2026-12-18 (revision/REVIEW-2.md) ─────────────────────────────────────────────────────────────────────
+  { id: "C23", regla: "sin conteo, las lecturas previas se quedan con la primera página", archivo: POLITICA,
+    cambios: [["    total = typeof count === \"number\" && Number.isFinite(count) ? count : desde + 1;\n", "    total = count ?? 0;\n"]] },
+  { id: "C24", regla: "un error a media paginación se toma como el fin de las filas", archivo: POLITICA,
+    cambios: [["    if (error) return { filas, error };\n", "    if (error) break;\n"]] },
+  { id: "C25", regla: "la lectura de las unidades exige is_unit (una fila con desarrollo y is_unit false se pierde)", archivo: POLITICA,
+    cambios: [["      .not(\"parent_id\", \"is\", null)\n", "      .not(\"parent_id\", \"is\", null)\n      .eq(\"is_unit\", true)\n"]] },
+  { id: "C26", regla: "sin el tope de páginas, una base que no avanza deja la petición colgada", archivo: POLITICA,
+    cambios: [["    if (pagina === PAGINAS_MAXIMAS) return { filas, error: new Error(`la lectura no terminó en ${PAGINAS_MAXIMAS} páginas`) };\n", ""]] },
 ];
 
 const solo = process.argv.includes("--solo") ? new Set(process.argv[process.argv.indexOf("--solo") + 1].split(",")) : null;

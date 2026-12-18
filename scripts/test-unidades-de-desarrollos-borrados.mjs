@@ -31,6 +31,7 @@ const SITIO = "52a40ed8-afe3-4a9a-976c-735d2ae93406";
 const RUTH = "a5a5a5a5-0000-4000-8000-0000000000a5";
 const OTRA = "6f1c0d3e-0000-4000-8000-0000000000b7";
 const TERCERA = "7a2b0c4d-0000-4000-8000-0000000000c9";
+const CUARTA = "8b3c1d5e-0000-4000-8000-0000000000d1";
 
 function loadModule(relativePath, dependencies) {
   const file = new URL(`../${relativePath}`, import.meta.url);
@@ -85,6 +86,9 @@ const PROPIEDADES = [
   desarrollo(901, { id_usuario: TERCERA, status: "eliminado" }),
   unidad(902, 901, { id_usuario: TERCERA }),
   comun(903, { id_usuario: TERCERA, is_unit: false, parent_id: null }),
+  // Otra cuenta: una fila con desarrollo publicado aunque su `is_unit` diga que no. Sale, como cualquier unidad de uno publicado.
+  desarrollo(1003, { id_usuario: CUARTA }),
+  comun(1002, { id_usuario: CUARTA, is_unit: false, parent_id: 1003 }),
 ];
 
 /** Las unidades que no se publican por su desarrollo, cada una con su razón. */
@@ -118,7 +122,7 @@ const POSTS = [842, 745, 19, NO_PUBLICADA, 1294].map((property_id, i) => ({
 
 /** `maxFilas`: el `max-rows` de PostgREST. `falla(tabla, params)`: la lectura que debe responder un error de la base.
  *  `inventario`: las cuentas cuyo inventario publica el sitio. */
-function harness({ maxFilas = 1000, falla = () => false, inventario = [RUTH] } = {}) {
+function harness({ maxFilas = 1000, falla = () => false, sinConteo = () => false, ignoraRango = () => false, inventario = [RUTH] } = {}) {
   const lecturas = [];
   const tablas = {
     propiedades: PROPIEDADES,
@@ -133,7 +137,7 @@ function harness({ maxFilas = 1000, falla = () => false, inventario = [RUTH] } =
   };
   const cliente = createClient(PROYECTO, "fixture-service-key", {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: postgrestFalso({ tablas, embebidos, maxFilas, falla, lecturas }) },
+    global: { fetch: postgrestFalso({ tablas, embebidos, maxFilas, falla, sinConteo, ignoraRango, lecturas }) },
   });
   const contexto = { siteId: SITIO, userId: RUTH, organizationId: null, accessBasis: "legacy_grant" };
   const dependencias = {
@@ -304,4 +308,53 @@ test("el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que
   const api = harness();
   const vistas = (await api.grid(RUTH)).map((p) => p.id);
   assert.deepEqual(ordenadas(vistas), [501, 742, 801], "los desarrollos publicados de Ruth, sin 1001 ni ninguna unidad");
+});
+
+/** Las lecturas previas de la lista: los `parent_id` de las unidades y cuáles de esos desarrollos están publicados. */
+const esLecturaPrevia = (tabla, params) =>
+  tabla === "propiedades" && (params.get("select") === "parent_id" || (params.get("select") === "id" && (params.get("id") ?? "").startsWith("in.")));
+
+/** Todas las páginas de 2 de la lista, hasta una vacía (sin fiarse del total). */
+async function todaLaLista(api) {
+  const vistas = [];
+  for (let offset = 0; ; offset += 2) {
+    const { status, cuerpo } = await api.listar(`?limit=2&offset=${offset}`);
+    if (status !== 200) return { status, cuerpo };
+    if (!cuerpo.data.length) return { status, vistas };
+    vistas.push(...ids(cuerpo));
+  }
+}
+
+test("si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde", async () => {
+  const api = harness({ maxFilas: 3, sinConteo: esLecturaPrevia });
+  const { status, vistas } = await todaLaLista(api);
+  assert.equal(status, 200);
+  assert.deepEqual(ordenadas(vistas), ordenadas(PUBLICADAS), "con 3 filas por respuesta y sin conteo, todo lo publicado");
+});
+
+test("un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer", async () => {
+  for (const select of ["parent_id", "id"]) {
+    const api = harness({ maxFilas: 3, falla: (tabla, params) => esLecturaPrevia(tabla, params) && params.get("select") === select && params.get("offset") === "3" });
+    assert.deepEqual(await api.listar(), { status: 500, cuerpo: { error: "Error al obtener propiedades" } }, `falla la segunda página de select=${select}`);
+  }
+});
+
+test("una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id", async () => {
+  const api = harness({ inventario: [CUARTA] });
+  const { status, cuerpo } = await api.listar();
+  assert.equal(status, 200);
+  assert.deepEqual(ordenadas(ids(cuerpo)), [1002, 1003]);
+  assert.equal(cuerpo.pagination.total, 2);
+  assert.equal((await api.porId(1002)).status, 200);
+});
+
+test("si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada", async () => {
+  let previas = 0;
+  const api = harness({
+    maxFilas: 3, sinConteo: esLecturaPrevia, ignoraRango: esLecturaPrevia,
+    // Para que una versión sin tope también termine (y la prueba falle por su aserción, no colgada).
+    falla: (tabla, params) => esLecturaPrevia(tabla, params) && ++previas > 300,
+  });
+  assert.deepEqual(await api.listar(), { status: 500, cuerpo: { error: "Error al obtener propiedades" } });
+  assert.equal(api.lecturas.filter((l) => l.startsWith("propiedades?select=parent_id&")).length, 100, "se rinde a las 100 páginas");
 });

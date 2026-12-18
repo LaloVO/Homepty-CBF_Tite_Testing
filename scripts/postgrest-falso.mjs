@@ -10,7 +10,8 @@
  * fila llega sin ella. Un embebido se resuelve con `embebidos[tabla][alias](fila)` o llega vacío. Sólo lee: una escritura responde 405.
  *
  * `lecturas` recibe cada lectura como `tabla?param=valor&…`, con los valores ya decodificados; `falla(tabla, params)` dice qué lectura
- * responde un error de la base.
+ * responde un error de la base, `sinConteo(tabla, params)` cuál llega sin `Content-Range` aunque pida `count=exact`, e
+ * `ignoraRango(tabla, params)` cuál responde siempre desde la primera fila.
  */
 
 /** Separa por las comas de primer nivel: `a.is.null,b.in.(1,2)` da `["a.is.null", "b.in.(1,2)"]`. */
@@ -85,7 +86,9 @@ function proyectar(fila, select, embebidos = {}) {
 
 const RESERVADOS = new Set(["select", "order", "limit", "offset"]);
 
-export function postgrestFalso({ tablas, embebidos = {}, maxFilas = 1000, falla = () => false, lecturas = [] }) {
+export function postgrestFalso({
+  tablas, embebidos = {}, maxFilas = 1000, falla = () => false, sinConteo = () => false, ignoraRango = () => false, lecturas = [],
+}) {
   return async (url, init = {}) => {
     const u = new URL(String(url));
     const tabla = u.pathname.split("/").at(-1);
@@ -111,11 +114,11 @@ export function postgrestFalso({ tablas, embebidos = {}, maxFilas = 1000, falla 
         return 0;
       });
     }
-    const offset = Number(u.searchParams.get("offset") ?? 0);
+    const offset = ignoraRango(tabla, u.searchParams) ? 0 : Number(u.searchParams.get("offset") ?? 0);
     const limite = Math.min(maxFilas, u.searchParams.has("limit") ? Number(u.searchParams.get("limit")) : Infinity);
     const pagina = filas.slice(offset, offset + limite).map((fila) => proyectar(fila, u.searchParams.get("select") ?? "*", embebidos[tabla]));
     const headers = {};
-    if (/count=exact/.test(cabeceras.get("prefer") ?? "")) {
+    if (/count=exact/.test(cabeceras.get("prefer") ?? "") && !sinConteo(tabla, u.searchParams)) {
       headers["Content-Range"] = `${pagina.length ? `${offset}-${offset + pagina.length - 1}` : "*"}/${filas.length}`;
     }
     if ((cabeceras.get("accept") ?? "").startsWith("application/vnd.pgrst.object+json")) {

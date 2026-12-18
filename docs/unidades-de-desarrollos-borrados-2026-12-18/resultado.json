@@ -1,7 +1,7 @@
 {
-  "fecha": "2026-12-18T21:00:06.111Z",
-  "muertas": 22,
-  "total": 22,
+  "fecha": "2026-12-18T21:59:44.950Z",
+  "muertas": 26,
+  "total": 26,
   "resultado": [
     {
       "id": "C01",
@@ -30,6 +30,10 @@
         {
           "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
           "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
         }
       ]
     },
@@ -56,6 +60,14 @@
         {
           "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
           "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id",
+          "porAsercion": true
         }
       ]
     },
@@ -81,6 +93,14 @@
         },
         {
           "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id",
           "porAsercion": true
         }
       ]
@@ -112,6 +132,10 @@
         {
           "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
           "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
         }
       ]
     },
@@ -125,6 +149,18 @@
       "fallan": [
         {
           "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada",
           "porAsercion": true
         }
       ]
@@ -157,6 +193,10 @@
       "fallan": [
         {
           "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        },
+        {
+          "prueba": "una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id",
           "porAsercion": true
         }
       ]
@@ -270,6 +310,10 @@
         {
           "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
           "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
         }
       ]
     },
@@ -300,6 +344,10 @@
         {
           "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
           "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
         }
       ]
     },
@@ -313,6 +361,10 @@
       "fallan": [
         {
           "prueba": "si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades",
+          "porAsercion": true
+        },
+        {
+          "prueba": "un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer",
           "porAsercion": true
         }
       ]
@@ -355,6 +407,14 @@
       "fallan": [
         {
           "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer",
           "porAsercion": true
         }
       ]
@@ -415,6 +475,74 @@
       "fallan": [
         {
           "prueba": "el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C23",
+      "regla": "sin conteo, las lecturas previas se quedan con la primera página",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "regla": "un error a media paginación se toma como el fin de las filas",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades",
+          "porAsercion": true
+        },
+        {
+          "prueba": "un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C25",
+      "regla": "la lectura de las unidades exige is_unit (una fila con desarrollo y is_unit false se pierde)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C26",
+      "regla": "sin el tope de páginas, una base que no avanza deja la petición colgada",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada",
           "porAsercion": true
         }
       ]

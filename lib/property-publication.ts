@@ -43,19 +43,25 @@ export function esPublicable(fila: {
 /** Lo que responde una página de una lectura de PostgREST con `count: "exact"`. */
 type Pagina = { data: Record<string, unknown>[] | null; error: unknown; count: number | null };
 
+/** Páginas que lee una lectura antes de rendirse con un error: 100 mil filas, muy por encima del inventario más grande (111 unidades). */
+const PAGINAS_MAXIMAS = 100;
+
 /**
  * Todas las filas de una lectura, por páginas hasta su conteo: PostgREST corta cada respuesta en su `max-rows` (1000 en la Suite),
  * así que una sola lectura se quedaría corta sin avisar. `leer(desde, hasta)` pide ese rango, con `count: "exact"` y un orden estable.
+ * Si una respuesta llega sin conteo, sigue hasta una página vacía en vez de quedarse con la primera; y si a las `PAGINAS_MAXIMAS` no
+ * terminó, responde un error en vez de dejar la petición colgada.
  */
 async function todasLasFilas(leer: (desde: number, hasta: number) => PromiseLike<Pagina>) {
   const filas: Record<string, unknown>[] = [];
-  for (let desde = 0, total = 1; desde < total; ) {
+  for (let pagina = 0, desde = 0, total = 1; desde < total; pagina++) {
+    if (pagina === PAGINAS_MAXIMAS) return { filas, error: new Error(`la lectura no terminó en ${PAGINAS_MAXIMAS} páginas`) };
     const { data, error, count } = await leer(desde, desde + 999);
     if (error) return { filas, error };
     if (!data?.length) break;
     filas.push(...data);
     desde += data.length;
-    total = count ?? 0;
+    total = typeof count === "number" && Number.isFinite(count) ? count : desde + 1;
   }
   return { filas, error: null };
 }
