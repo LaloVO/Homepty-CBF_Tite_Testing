@@ -326,10 +326,25 @@ async function todaLaLista(api) {
 }
 
 test("si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde", async () => {
-  const api = harness({ maxFilas: 3, sinConteo: esLecturaPrevia });
-  const { status, vistas } = await todaLaLista(api);
-  assert.equal(status, 200);
-  assert.deepEqual(ordenadas(vistas), ordenadas(PUBLICADAS), "con 3 filas por respuesta y sin conteo, todo lo publicado");
+  // Sin Content-Range, supabase-js da `count` nulo; con «0-2/*», `parseInt("*")`: NaN. Ninguno de los dos es un total.
+  for (const variante of [true, "total *"]) {
+    const api = harness({ maxFilas: 3, sinConteo: (tabla, params) => esLecturaPrevia(tabla, params) && variante });
+    const { status, vistas } = await todaLaLista(api);
+    assert.equal(status, 200, String(variante));
+    assert.deepEqual(ordenadas(vistas), ordenadas(PUBLICADAS), `${variante}: con 3 filas por respuesta y sin conteo, todo lo publicado`);
+  }
+});
+
+test("con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos", async () => {
+  // Con 3 filas por respuesta: las 11 unidades publicadas del inventario en 4 páginas y sus 4 desarrollos publicados en 2, sin pedir una
+  // página vacía al final. Sin `count: "exact"` o sin parar en el conteo, cada lista pagaría una lectura más en serie.
+  const api = harness({ maxFilas: 3 });
+  assert.equal((await api.listar("?limit=2")).status, 200);
+  const offsets = (select) => api.lecturas
+    .filter((l) => l.startsWith(`propiedades?select=${select}&`) && (select !== "id" || l.includes("&id=in.")))
+    .map((l) => Number(/&offset=(\d+)/.exec(l)[1]));
+  assert.deepEqual(offsets("parent_id"), [0, 3, 6, 9]);
+  assert.deepEqual(offsets("id"), [0, 3]);
 });
 
 test("un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer", async () => {

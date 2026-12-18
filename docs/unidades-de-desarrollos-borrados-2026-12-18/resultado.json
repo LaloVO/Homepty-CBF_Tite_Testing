@@ -1,7 +1,7 @@
 {
-  "fecha": "2026-12-18T21:59:44.950Z",
-  "muertas": 26,
-  "total": 26,
+  "fecha": "2026-12-18T22:30:20.482Z",
+  "muertas": 30,
+  "total": 30,
   "resultado": [
     {
       "id": "C01",
@@ -153,6 +153,10 @@
         },
         {
           "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        },
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
           "porAsercion": true
         },
         {
@@ -314,6 +318,10 @@
         {
           "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
           "porAsercion": true
+        },
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
+          "porAsercion": true
         }
       ]
     },
@@ -414,6 +422,10 @@
           "porAsercion": true
         },
         {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
+          "porAsercion": true
+        },
+        {
           "prueba": "un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer",
           "porAsercion": true
         }
@@ -429,6 +441,10 @@
       "fallan": [
         {
           "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
           "porAsercion": true
         }
       ]
@@ -543,6 +559,62 @@
       "fallan": [
         {
           "prueba": "si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C27",
+      "regla": "un total «*» (NaN) se toma como conteo y la lectura para en la primera página",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "regla": "la lectura de las unidades no pide el conteo (una lectura más en cada lista)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C29",
+      "regla": "la lectura de los desarrollos no pide el conteo",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C30",
+      "regla": "las lecturas previas ignoran el conteo y siempre piden una página más",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos",
           "porAsercion": true
         }
       ]

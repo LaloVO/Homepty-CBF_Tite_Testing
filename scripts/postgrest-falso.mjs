@@ -10,7 +10,8 @@
  * fila llega sin ella. Un embebido se resuelve con `embebidos[tabla][alias](fila)` o llega vacío. Sólo lee: una escritura responde 405.
  *
  * `lecturas` recibe cada lectura como `tabla?param=valor&…`, con los valores ya decodificados; `falla(tabla, params)` dice qué lectura
- * responde un error de la base, `sinConteo(tabla, params)` cuál llega sin `Content-Range` aunque pida `count=exact`, e
+ * responde un error de la base, `sinConteo(tabla, params)` cuál llega sin conteo aunque pida `count=exact` (`true`: sin
+ * `Content-Range`; `"total *"`: con el rango y `*` por total), e
  * `ignoraRango(tabla, params)` cuál responde siempre desde la primera fila.
  */
 
@@ -118,8 +119,9 @@ export function postgrestFalso({
     const limite = Math.min(maxFilas, u.searchParams.has("limit") ? Number(u.searchParams.get("limit")) : Infinity);
     const pagina = filas.slice(offset, offset + limite).map((fila) => proyectar(fila, u.searchParams.get("select") ?? "*", embebidos[tabla]));
     const headers = {};
-    if (/count=exact/.test(cabeceras.get("prefer") ?? "") && !sinConteo(tabla, u.searchParams)) {
-      headers["Content-Range"] = `${pagina.length ? `${offset}-${offset + pagina.length - 1}` : "*"}/${filas.length}`;
+    const conteo = sinConteo(tabla, u.searchParams); // false; true (sin Content-Range); o "total *" (Content-Range sin total)
+    if (/count=exact/.test(cabeceras.get("prefer") ?? "") && (!conteo || conteo === "total *")) {
+      headers["Content-Range"] = `${pagina.length ? `${offset}-${offset + pagina.length - 1}` : "*"}/${conteo === "total *" ? "*" : filas.length}`;
     }
     if ((cabeceras.get("accept") ?? "").startsWith("application/vnd.pgrst.object+json")) {
       return pagina.length === 1

@@ -2,7 +2,7 @@ TAP version 13
 # Subtest: lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado
 not ok 1 - lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado
   ---
-  duration_ms: 118.180542
+  duration_ms: 77.52525
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:175:1'
   failureType: 'testCodeFailure'
@@ -64,7 +64,7 @@ not ok 1 - lista: el sitio recibe lo publicado de su inventario sin las unidades
 # Subtest: lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas
 not ok 2 - lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas
   ---
-  duration_ms: 34.842875
+  duration_ms: 21.859
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:189:1'
   failureType: 'testCodeFailure'
@@ -86,7 +86,7 @@ not ok 2 - lista: el filtro va en la consulta, así que cada página trae lo pub
 # Subtest: lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas
 not ok 3 - lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas
   ---
-  duration_ms: 40.2575
+  duration_ms: 23.491917
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:220:1'
   failureType: 'testCodeFailure'
@@ -108,7 +108,7 @@ not ok 3 - lista: con el max-rows de PostgREST, los desarrollos de todas las uni
 # Subtest: lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy
 not ok 4 - lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy
   ---
-  duration_ms: 26.126375
+  duration_ms: 17.783708
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:235:1'
   failureType: 'testCodeFailure'
@@ -325,7 +325,7 @@ not ok 4 - lista: las unidades de un desarrollo no publicado no salen por parent
 # Subtest: por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe
 not ok 5 - por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe
   ---
-  duration_ms: 51.389958
+  duration_ms: 22.859833
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:248:1'
   failureType: 'testCodeFailure'
@@ -443,7 +443,7 @@ not ok 5 - por id: una unidad sin su desarrollo publicado es el mismo 404 que un
 # Subtest: posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy
 not ok 6 - posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy
   ---
-  duration_ms: 33.023542
+  duration_ms: 14.992833
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:269:1'
   failureType: 'testCodeFailure'
@@ -502,7 +502,7 @@ not ok 6 - posts: la unidad de un desarrollo no publicado no viaja con su post, 
 # Subtest: si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real
 not ok 7 - si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real
   ---
-  duration_ms: 27.139416
+  duration_ms: 18.972416
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:283:1'
   failureType: 'testCodeFailure'
@@ -1780,7 +1780,7 @@ not ok 7 - si la base no responde por el desarrollo, cada ruta responde su error
 # Subtest: si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades
 not ok 8 - si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades
   ---
-  duration_ms: 24.427792
+  duration_ms: 16.605833
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:291:1'
   failureType: 'testCodeFailure'
@@ -3058,7 +3058,7 @@ not ok 8 - si sólo falla la lectura de los desarrollos (la segunda de la lista)
 # Subtest: un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas
 not ok 9 - un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas
   ---
-  duration_ms: 42.427792
+  duration_ms: 30.573625
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:296:1'
   failureType: 'testCodeFailure'
@@ -3087,7 +3087,7 @@ not ok 9 - un inventario sin unidades lista lo suyo como hoy, y uno con todos su
 # Subtest: el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false
 not ok 10 - el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false
   ---
-  duration_ms: 17.261583
+  duration_ms: 12.648709
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:307:1'
   failureType: 'testCodeFailure'
@@ -3122,12 +3122,12 @@ not ok 10 - el bloque PropertyGridV2 del constructor no lista unidades: tampoco 
 # Subtest: si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde
 not ok 11 - si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde
   ---
-  duration_ms: 27.837333
+  duration_ms: 21.573292
   type: 'test'
   location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:328:1'
   failureType: 'testCodeFailure'
   error: |-
-    con 3 filas por respuesta y sin conteo, todo lo publicado
+    true: con 3 filas por respuesta y sin conteo, todo lo publicado
     [32m+ actual[39m [31m- expected[39m
     
     [39m  [
@@ -3177,16 +3177,49 @@ not ok 11 - si las lecturas previas llegan sin conteo, se siguen leyendo hasta u
     14: 1295
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:332:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:334:12)
+    async Test.run (node:internal/test_runner/test:1069:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
+  ...
+# Subtest: con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos
+not ok 12 - con conteo, las lecturas previas piden justo sus páginas: ni una de más ni una de menos
+  ---
+  duration_ms: 12.509541
+  type: 'test'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:338:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    [32m+ actual[39m [31m- expected[39m
+    
+    [32m+[39m []
+    [31m-[39m [
+    [31m-[39m   0,
+    [31m-[39m   3,
+    [31m-[39m   6,
+    [31m-[39m   9
+    [31m-[39m ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 0
+    1: 3
+    2: 6
+    3: 9
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:346:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer
-not ok 12 - un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer
+not ok 13 - un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer
   ---
-  duration_ms: 18.019084
+  duration_ms: 12.709
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:335:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:350:1'
   failureType: 'testCodeFailure'
   error: |-
     falla la segunda página de select=parent_id
@@ -3471,22 +3504,22 @@ not ok 12 - un error a media paginación de las lecturas previas es el 500 de la
         total: 15
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:338:12)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:353:12)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id
-ok 13 - una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id
+ok 14 - una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id
   ---
-  duration_ms: 19.656542
+  duration_ms: 12.466292
   type: 'test'
   ...
 # Subtest: si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada
-not ok 14 - si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada
+not ok 15 - si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada
   ---
-  duration_ms: 18.318459
+  duration_ms: 13.203167
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:351:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:366:1'
   failureType: 'testCodeFailure'
   error: |-
     Expected values to be strictly deep-equal:
@@ -3771,16 +3804,16 @@ not ok 14 - si la base no avanza de página ni da conteo, la lectura se rinde a 
         total: 15
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:358:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:373:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
-1..14
-# tests 14
+1..15
+# tests 15
 # suites 0
 # pass 1
-# fail 13
+# fail 14
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1051.563
+# duration_ms 670.34725

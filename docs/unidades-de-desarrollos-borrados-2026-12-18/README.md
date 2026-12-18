@@ -58,15 +58,15 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
   sí hizo falta `fetchCache = 'force-no-store'`.
 - No hay sitemap ni robots en el repo.
 
-## Verificación (cabeza de código bb8aec8)
+## Verificación (cabeza de código: la de este README)
 
 | Qué | Resultado |
 | --- | --- |
-| `pnpm test:site-runtime` | 119 de 119 (105 de la base + 14 nuevas); 0 omitidas. |
-| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba y su PostgREST falso) | 13 de 14 fallan, las 13 por aserción (`prueba-sin-arreglo-024b6fe.tap`). Pasa la 13 («una fila con desarrollo publicado sale aunque su is_unit diga false»): cuida que la regla no oculte de más, y sin la regla nada se oculta. |
-| Mutaciones (`mutar.mjs`, `resultado.json`) | 26 de 26 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), las lecturas previas sin páginas (C05) o la de los desarrollos siempre desde la primera (C18), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado en los posts (C12) y en la lista (C15), posts sin la regla (C10) o sin pedir `parent_id` (C11), el desarrollo sin el estado (C13) o sin el gate (C14), el filtro vacío nulo (C16) o abierto (C17), la lectura de las unidades sin el inventario (C19), sin orden (C20) o la de los desarrollos sin orden (C21), el grid sólo por `is_unit` (C22), y las de la segunda revisión: sin conteo, sólo la primera página (C23); un error a media paginación como fin de las filas (C24); la lectura de las unidades exigiendo `is_unit` (C25); y sin el tope de páginas (C26). |
-| `npx tsc --noEmit` | exit 0 en bb8aec8. |
-| `pnpm lint` | exit 1 en bb8aec8, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos que en 024b6fe; ninguno de los que se tocaron o agregaron. |
+| `pnpm test:site-runtime` | 120 de 120 (105 de la base + 15 nuevas); 0 omitidas. |
+| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba y su PostgREST falso) | 14 de 15 fallan, las 14 por aserción (`prueba-sin-arreglo-024b6fe.tap`). Pasa la 14 («una fila con desarrollo publicado sale aunque su is_unit diga false»): cuida que la regla no oculte de más, y sin la regla nada se oculta. |
+| Mutaciones (`mutar.mjs`, `resultado.json`) | 30 de 30 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), las lecturas previas sin páginas (C05) o la de los desarrollos siempre desde la primera (C18), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado en los posts (C12) y en la lista (C15), posts sin la regla (C10) o sin pedir `parent_id` (C11), el desarrollo sin el estado (C13) o sin el gate (C14), el filtro vacío nulo (C16) o abierto (C17), la lectura de las unidades sin el inventario (C19), sin orden (C20) o la de los desarrollos sin orden (C21), el grid sólo por `is_unit` (C22), y las de la segunda revisión: sin conteo, sólo la primera página (C23); un error a media paginación como fin de las filas (C24); la lectura de las unidades exigiendo `is_unit` (C25); sin el tope de páginas (C26), y las de la tercera: un total «*» tomado como conteo (C27), las lecturas previas sin pedir el conteo (C28 y C29) o sin parar en él (C30). |
+| `npx tsc --noEmit` | exit 0. |
+| `pnpm lint` | exit 1, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos que en 024b6fe; ninguno de los que se tocaron o agregaron. |
 | `pnpm test:supabase-keys` | exit 0: sin llaves de Supabase en los archivos versionados. |
 | `next build` | Con Turbopack (el de `pnpm build`), exit 0 en bb8aec8 a las 16:02 (lo construye `e2e-local.sh`). A las 15:07 (acbb476) y a las 15:10 (024b6fe) había fallado igual en las dos al resolver la fuente de Google de `SitesLanding.tsx` («next/font/google queries have exactly one entry»), un archivo que este cambio no toca; la segunda revisión lo vio construir a las 15:20 en las dos, con una respuesta distinta de Google Fonts (causa probable). Una falla así en Vercel no viene de este cambio y se reintenta. Con `next build --webpack`, exit 0 en acbb476. |
 | `next start` contra un Supabase falso local (`e2e-local.sh`, `supabase-local.mjs`) | `e2e-local.sh` construye él mismo una copia de `git archive HEAD` con la URL del Supabase local (queda escrita en el build), la sirve con `next start` y la pide con `curl` y una llave de prueba; el Supabase falso sirve el PostgREST falso sobre una instantánea de producción leída en sólo lectura (339 filas: el inventario de Ruth, los desarrollos de sus unidades y controles; sólo id, estado, origen, aprobación, `is_unit`, `parent_id`, `created_at`, operación y si es de Ruth) y lo mínimo para que la llave pase. Ronda 1, la base responde: la lista en dos páginas de 100 da `total` 153 y 153 distintas, ninguna de las 13; las 13 dan 404 «Propiedad no encontrada» por id; 745, 816, 817, 742 y 814, 200; `parent_id=841` y `=1293`, 0; `=742`, 7; `=814`, 4; los posts llevan 745 y 742 y el de 842 va con `property: null`. Ronda 2, la misma instancia con la lectura de los desarrollos fallando: la lista, 745 y 842 por id y los posts dan 500; 742 y 814 (sin desarrollo) siguen 200. Igual con webpack en acbb476 (`e2e-local-acbb476.txt`) y con Turbopack en bb8aec8 (`e2e-local-bb8aec8.txt`). |
@@ -74,8 +74,8 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
 | CBF de producción con la llave del sitio #9 (sólo lectura) | `/api/cbf/properties/842` 404 `{"error":"Propiedad no encontrada"}` (842 no es de su inventario): el mismo cuerpo que ahora da una unidad oculta. Su inventario no tiene publicadas (total 0), así que no sirve de control positivo. |
 
 Ningún PostgREST real ejecutó todavía las consultas nuevas: las corridas sobre la instantánea usan el PostgREST falso. Lo que sí corrió
-contra la base real, en sólo lectura, es el SQL equivalente de la regla para el inventario de Ruth: 166 publicadas, 153 con la regla
-(13 ocultas), 111 unidades de 41 desarrollos. La primera ejecución real será la vista previa o la producción de Vercel.
+contra la base real, en sólo lectura, es el SQL equivalente de la regla (`regla.sql`, versionado): para `ruth-flores`, 166 publicadas y
+153 con la regla (13 ocultas), de 111 unidades de 41 desarrollos. La primera ejecución real será la vista previa o la producción de Vercel.
 
 La prueba corre las tres rutas y el grid reales con `lib/property-publication.ts` y `lib/lead-operation.ts` reales y el constructor de
 consultas real de supabase-js contra el PostgREST falso, que evalúa los filtros que llegan en la URL, devuelve sólo las columnas pedidas y
@@ -109,6 +109,16 @@ Los 6 hallazgos de la primera quedaron cerrados. Los nuevos, todos menores:
 | 5 `e2e-local.sh` no decía cómo construir la copia | La construye él mismo. |
 | 6 la comprobación de producción aceptaba un total menor | Corregida en la lista viva. |
 
+## Tercera revisión (2026-12-18, `revision/REVIEW-3.md`): CAMBIOS REQUERIDOS, atendidos
+
+Los 6 hallazgos de la segunda quedaron cerrados en el código; quedaban tres menores:
+
+| Hallazgo | Qué se hizo |
+| --- | --- |
+| 1 el total «*» sin caso | El falso puede responder `Content-Range` con `*` por total; la prueba sin conteo recorre las dos variantes; C27. |
+| 2 nada cuidaba que las lecturas previas pidan el conteo y paren en él | Prueba de las páginas exactas con `max-rows` 3 (offsets 0, 3, 6 y 9 de las unidades; 0 y 3 de los desarrollos); C28 a C30. |
+| 3 la comprobación de producción no decía cómo aceptar otro total | `regla.sql` versionado; la lista viva acepta otro número sólo si es el de `con_la_regla`. |
+
 ## Lo que no se pudo comprobar aquí
 
 - Una vista previa de Vercel con este código: el encargo prohíbe empujar, y además las vistas previas de CBF no construyen sin las
@@ -123,7 +133,8 @@ Los 6 hallazgos de la primera quedaron cerrados. Los nuevos, todos menores:
 - [x] Arreglo y prueba (6b4f9ef); el falso a `scripts/postgrest-falso.mjs`, mutaciones y la instantánea (5310239, 3f39ac9); README (1e0255e).
 - [x] Revisión independiente: CAMBIOS REQUERIDOS (`revision/REVIEW.md`); atendida en acbb476.
 - [x] Segunda revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-2.md`); atendida en bb8aec8.
+- [x] Tercera revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-3.md`), tres menores; atendida en la cabeza de este README.
 - [ ] Producción (`master` en Vercel), con la autorización del owner (agente principal). Al desplegar: `GET /api/cbf/properties?limit=100`
-      (y `offset=100`) con la llave de `ruth-flores` debe dar sus publicadas menos las 13 (153 el 2026-12-18; si la Suite ya las marcó
-      `eliminado` el total es el mismo, porque ya no cuentan; sólo cambia si Ruth publica o retira otras), ninguna de las 13, y
+      (y `offset=100`) con la llave de `ruth-flores` debe dar `total` igual al `con_la_regla` de `regla.sql` corrido ese día (153 el
+      2026-12-18; si la Suite ya marcó las 13 `eliminado` sigue igual, porque ya no cuentan), ninguna de las 13, y
       `/api/cbf/properties/842`, 404.

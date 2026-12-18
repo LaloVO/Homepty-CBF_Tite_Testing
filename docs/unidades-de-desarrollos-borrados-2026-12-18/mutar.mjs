@@ -80,6 +80,15 @@ const MUTACIONES = [
     cambios: [["      .not(\"parent_id\", \"is\", null)\n", "      .not(\"parent_id\", \"is\", null)\n      .eq(\"is_unit\", true)\n"]] },
   { id: "C26", regla: "sin el tope de páginas, una base que no avanza deja la petición colgada", archivo: POLITICA,
     cambios: [["    if (pagina === PAGINAS_MAXIMAS) return { filas, error: new Error(`la lectura no terminó en ${PAGINAS_MAXIMAS} páginas`) };\n", ""]] },
+  // ── Tercera revisión del 2026-12-18 (revision/REVIEW-3.md) ─────────────────────────────────────────────────────────────────────
+  { id: "C27", regla: "un total «*» (NaN) se toma como conteo y la lectura para en la primera página", archivo: POLITICA,
+    cambios: [["    total = typeof count === \"number\" && Number.isFinite(count) ? count : desde + 1;\n", "    total = count ?? desde + 1;\n"]] },
+  { id: "C28", regla: "la lectura de las unidades no pide el conteo (una lectura más en cada lista)", archivo: POLITICA,
+    cambios: [["      .select(\"parent_id\", { count: \"exact\" })\n", "      .select(\"parent_id\")\n"]] },
+  { id: "C29", regla: "la lectura de los desarrollos no pide el conteo", archivo: POLITICA,
+    cambios: [["      .select(\"id\", { count: \"exact\" })\n", "      .select(\"id\")\n"]] },
+  { id: "C30", regla: "las lecturas previas ignoran el conteo y siempre piden una página más", archivo: POLITICA,
+    cambios: [["    total = typeof count === \"number\" && Number.isFinite(count) ? count : desde + 1;\n", "    total = desde + 1;\n"]] },
 ];
 
 const solo = process.argv.includes("--solo") ? new Set(process.argv[process.argv.indexOf("--solo") + 1].split(",")) : null;
