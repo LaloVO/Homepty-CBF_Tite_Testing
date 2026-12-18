@@ -1,0 +1,295 @@
+{
+  "fecha": "2026-12-18T20:22:21.890Z",
+  "muertas": 14,
+  "total": 14,
+  "resultado": [
+    {
+      "id": "C01",
+      "regla": "la lista sin el filtro del desarrollo (la regla sólo por id)",
+      "archivo": "app/api/cbf/properties/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "regla": "el filtro invertido: deja pasar las unidades de los desarrollos NO publicados",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C03",
+      "regla": "el filtro deja fuera toda unidad, también las de un desarrollo publicado",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C04",
+      "regla": "el filtro en memoria, después de paginar (el total y las páginas dejan de ser los de lo publicado)",
+      "archivo": "app/api/cbf/properties/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "regla": "los desarrollos de las unidades sólo de la primera respuesta (sin páginas, el max-rows los corta)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "regla": "por id sin la condición del desarrollo (la regla sólo en la lista)",
+      "archivo": "app/api/cbf/properties/[id]/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "regla": "por id con la condición invertida",
+      "archivo": "app/api/cbf/properties/[id]/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "regla": "por id la oculta responde distinto que una no publicada (403)",
+      "archivo": "app/api/cbf/properties/[id]/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "regla": "por id, sin respuesta de la base por el desarrollo, la unidad se da por no encontrada (un fallo parece ausencia)",
+      "archivo": "app/api/cbf/properties/[id]/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "regla": "posts sin la condición del desarrollo",
+      "archivo": "app/api/cbf/posts/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "regla": "posts deja de pedir parent_id en el embebido",
+      "archivo": "app/api/cbf/posts/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy",
+          "porAsercion": true
+        },
+        {
+          "prueba": "si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "regla": "posts, sin respuesta de la base por los desarrollos, publica sin la regla",
+      "archivo": "app/api/cbf/posts/route.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "regla": "el desarrollo sin el estado en la consulta (un desarrollo eliminado o pausado cuenta como publicado)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        },
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        },
+        {
+          "prueba": "posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "regla": "el desarrollo sin el gate de aprobación (el de un propietario sin aprobar cuenta como publicado)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        },
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        }
+      ]
+    }
+  ]
+}
