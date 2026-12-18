@@ -1,7 +1,7 @@
 {
-  "fecha": "2026-12-18T20:22:21.890Z",
-  "muertas": 14,
-  "total": 14,
+  "fecha": "2026-12-18T21:00:06.111Z",
+  "muertas": 22,
+  "total": 22,
   "resultado": [
     {
       "id": "C01",
@@ -25,6 +25,10 @@
         },
         {
           "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
+          "porAsercion": true
+        },
+        {
+          "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
           "porAsercion": true
         }
       ]
@@ -104,12 +108,16 @@
         {
           "prueba": "lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy",
           "porAsercion": true
+        },
+        {
+          "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
+          "porAsercion": true
         }
       ]
     },
     {
       "id": "C05",
-      "regla": "los desarrollos de las unidades sólo de la primera respuesta (sin páginas, el max-rows los corta)",
+      "regla": "las lecturas previas sin páginas: sólo la primera respuesta (el max-rows las corta)",
       "archivo": "lib/property-publication.ts",
       "muere": true,
       "salida": 1,
@@ -258,6 +266,10 @@
         {
           "prueba": "posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy",
           "porAsercion": true
+        },
+        {
+          "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
+          "porAsercion": true
         }
       ]
     },
@@ -287,6 +299,122 @@
         },
         {
           "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "regla": "la lista ignora el error de la lectura de los desarrollos (un fallo parece una lista sin unidades)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C16",
+      "regla": "sin desarrollos publicados el filtro es nulo (500 a todo inventario sin unidades)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "regla": "sin desarrollos publicados el filtro deja pasar todo (salen las unidades de desarrollos borrados)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "regla": "los desarrollos publicados se leen siempre desde la primera página",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "regla": "la lectura de las unidades sin el inventario del sitio (lee las de toda la base)",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "regla": "la lectura de las unidades pagina sin un orden estable",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "regla": "la lectura de los desarrollos pagina sin un orden estable",
+      "archivo": "lib/property-publication.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas",
+          "porAsercion": true
+        },
+        {
+          "prueba": "por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe",
+          "porAsercion": true
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "regla": "el grid del constructor reconoce las unidades sólo por is_unit",
+      "archivo": "lib/db.ts",
+      "muere": true,
+      "salida": 1,
+      "signal": null,
+      "fallan": [
+        {
+          "prueba": "el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false",
           "porAsercion": true
         }
       ]

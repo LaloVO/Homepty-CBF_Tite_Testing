@@ -40,6 +40,26 @@ export function esPublicable(fila: {
   return fila.origen_propiedad !== "owner" || fila.aprobacion_status === "aprobado";
 }
 
+/** Lo que responde una página de una lectura de PostgREST con `count: "exact"`. */
+type Pagina = { data: Record<string, unknown>[] | null; error: unknown; count: number | null };
+
+/**
+ * Todas las filas de una lectura, por páginas hasta su conteo: PostgREST corta cada respuesta en su `max-rows` (1000 en la Suite),
+ * así que una sola lectura se quedaría corta sin avisar. `leer(desde, hasta)` pide ese rango, con `count: "exact"` y un orden estable.
+ */
+async function todasLasFilas(leer: (desde: number, hasta: number) => PromiseLike<Pagina>) {
+  const filas: Record<string, unknown>[] = [];
+  for (let desde = 0, total = 1; desde < total; ) {
+    const { data, error, count } = await leer(desde, desde + 999);
+    if (error) return { filas, error };
+    if (!data?.length) break;
+    filas.push(...data);
+    desde += data.length;
+    total = count ?? 0;
+  }
+  return { filas, error: null };
+}
+
 /**
  * Una unidad (`parent_id` no nulo) sólo es pública si su desarrollo también lo es, con esta misma política. Owner, entradas
  * 177 y 178: Ruth Flores borró 8 desarrollos y sus 13 unidades, que seguían `activo`, le seguían llegando a su sitio por
@@ -54,28 +74,31 @@ export async function desarrollosPublicados(
 ): Promise<{ publicados: Set<number>; error: unknown }> {
   const unicos = [...new Set(ids)];
   if (!unicos.length) return { publicados: new Set(), error: null };
-  const { data, error } = await cliente
-    .from("propiedades")
-    .select("id")
-    .in("id", unicos)
-    .eq("status", PUBLIC_STATUS)
-    .or(APPROVAL_GATE);
-  return { publicados: new Set((data ?? []).map((fila) => Number(fila.id))), error };
+  const { filas, error } = await todasLasFilas((desde, hasta) =>
+    cliente
+      .from("propiedades")
+      .select("id", { count: "exact" })
+      .in("id", unicos)
+      .eq("status", PUBLIC_STATUS)
+      .or(APPROVAL_GATE)
+      .order("id", { ascending: true })
+      .range(desde, hasta),
+  );
+  return { publicados: new Set(filas.map((fila) => Number(fila.id))), error };
 }
 
 /**
  * El filtro `.or()` de un listado de un inventario: las propiedades sueltas y las unidades de un desarrollo publicado. Va en
  * la consulta, no en memoria, para que el conteo y la paginación (los sitios paginan con `total`) sean los de lo publicado.
- * Lee los desarrollos de las unidades publicadas del inventario, por páginas hasta su conteo (PostgREST corta cada respuesta
- * en su `max-rows`), y después cuáles de ellos están publicados.
+ * Lee los desarrollos de las unidades publicadas del inventario y después cuáles de ellos están publicados, las dos por páginas.
+ * Sin ningún desarrollo publicado, el filtro deja pasar sólo las sueltas.
  */
 export async function filtroDeDesarrolloPublicado(
   cliente: SupabaseClient,
   usuarios: string[],
 ): Promise<{ filtro: string | null; error: unknown }> {
-  const padres = new Set<number>();
-  for (let desde = 0, total = 1; desde < total; ) {
-    const { data, error, count } = await cliente
+  const unidades = await todasLasFilas((desde, hasta) =>
+    cliente
       .from("propiedades")
       .select("parent_id", { count: "exact" })
       .in("id_usuario", usuarios)
@@ -83,15 +106,10 @@ export async function filtroDeDesarrolloPublicado(
       .or(APPROVAL_GATE)
       .not("parent_id", "is", null)
       .order("id", { ascending: true })
-      .range(desde, desde + 999);
-    if (error) return { filtro: null, error };
-    const filas = data ?? [];
-    for (const fila of filas) padres.add(Number(fila.parent_id));
-    if (!filas.length) break;
-    desde += filas.length;
-    total = count ?? 0;
-  }
-  const { publicados, error } = await desarrollosPublicados(cliente, padres);
+      .range(desde, hasta),
+  );
+  if (unidades.error) return { filtro: null, error: unidades.error };
+  const { publicados, error } = await desarrollosPublicados(cliente, unidades.filas.map((fila) => Number(fila.parent_id)));
   if (error) return { filtro: null, error };
   return {
     filtro: publicados.size ? `parent_id.is.null,parent_id.in.(${[...publicados].join(",")})` : "parent_id.is.null",

@@ -30,8 +30,8 @@ const MUTACIONES = [
       ["conOperacionPublicada((data || []).map(proyectarPropiedadPublica), catalogo || [])",
         "conOperacionPublicada((data || []).filter((fila: { parent_id?: unknown }) => fila.parent_id == null || new RegExp(`[(,]${fila.parent_id}[,)]`).test(conDesarrolloPublicado)).map(proyectarPropiedadPublica), catalogo || [])"],
     ] },
-  { id: "C05", regla: "los desarrollos de las unidades sólo de la primera respuesta (sin páginas, el max-rows los corta)", archivo: POLITICA,
-    cambios: [["    if (!filas.length) break;\n    desde += filas.length;\n    total = count ?? 0;\n", "    break;\n"]] },
+  { id: "C05", regla: "las lecturas previas sin páginas: sólo la primera respuesta (el max-rows las corta)", archivo: POLITICA,
+    cambios: [["    filas.push(...data);\n    desde += data.length;\n    total = count ?? 0;\n", "    filas.push(...data);\n    break;\n"]] },
   // ── Por id ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   { id: "C06", regla: "por id sin la condición del desarrollo (la regla sólo en la lista)", archivo: FICHA,
     cambios: [["    if (parentIdDeLaFila != null) {", "    if (false) {"]] },
@@ -51,9 +51,26 @@ const MUTACIONES = [
     cambios: [["    if (errorDesarrollos) {", "    if (false) {"]] },
   // ── La política del desarrollo ────────────────────────────────────────────────────────────────────────────────────────────────
   { id: "C13", regla: "el desarrollo sin el estado en la consulta (un desarrollo eliminado o pausado cuenta como publicado)", archivo: POLITICA,
-    cambios: [["    .in(\"id\", unicos)\n    .eq(\"status\", PUBLIC_STATUS)\n", "    .in(\"id\", unicos)\n"]] },
+    cambios: [["      .in(\"id\", unicos)\n      .eq(\"status\", PUBLIC_STATUS)\n", "      .in(\"id\", unicos)\n"]] },
   { id: "C14", regla: "el desarrollo sin el gate de aprobación (el de un propietario sin aprobar cuenta como publicado)", archivo: POLITICA,
-    cambios: [["    .eq(\"status\", PUBLIC_STATUS)\n    .or(APPROVAL_GATE);\n  return { publicados", "    .eq(\"status\", PUBLIC_STATUS);\n  return { publicados"]] },
+    cambios: [["      .in(\"id\", unicos)\n      .eq(\"status\", PUBLIC_STATUS)\n      .or(APPROVAL_GATE)\n", "      .in(\"id\", unicos)\n      .eq(\"status\", PUBLIC_STATUS)\n"]] },
+  // ── Revisión del 2026-12-18 (revision/REVIEW.md) ───────────────────────────────────────────────────────────────────────────────
+  { id: "C15", regla: "la lista ignora el error de la lectura de los desarrollos (un fallo parece una lista sin unidades)", archivo: POLITICA,
+    cambios: [["  if (error) return { filtro: null, error };\n  return {", "  return {"]] },
+  { id: "C16", regla: "sin desarrollos publicados el filtro es nulo (500 a todo inventario sin unidades)", archivo: POLITICA,
+    cambios: [[": \"parent_id.is.null\",\n", ": null,\n"]] },
+  { id: "C17", regla: "sin desarrollos publicados el filtro deja pasar todo (salen las unidades de desarrollos borrados)", archivo: POLITICA,
+    cambios: [[": \"parent_id.is.null\",\n", ": \"parent_id.is.null,parent_id.not.is.null\",\n"]] },
+  { id: "C18", regla: "los desarrollos publicados se leen siempre desde la primera página", archivo: POLITICA,
+    cambios: [["      .order(\"id\", { ascending: true })\n      .range(desde, hasta),\n  );\n  return { publicados", "      .order(\"id\", { ascending: true })\n      .range(0, 999),\n  );\n  return { publicados"]] },
+  { id: "C19", regla: "la lectura de las unidades sin el inventario del sitio (lee las de toda la base)", archivo: POLITICA,
+    cambios: [["      .select(\"parent_id\", { count: \"exact\" })\n      .in(\"id_usuario\", usuarios)\n", "      .select(\"parent_id\", { count: \"exact\" })\n"]] },
+  { id: "C20", regla: "la lectura de las unidades pagina sin un orden estable", archivo: POLITICA,
+    cambios: [["      .not(\"parent_id\", \"is\", null)\n      .order(\"id\", { ascending: true })\n", "      .not(\"parent_id\", \"is\", null)\n"]] },
+  { id: "C21", regla: "la lectura de los desarrollos pagina sin un orden estable", archivo: POLITICA,
+    cambios: [["      .or(APPROVAL_GATE)\n      .order(\"id\", { ascending: true })\n      .range(desde, hasta),\n  );\n  return { publicados", "      .or(APPROVAL_GATE)\n      .range(desde, hasta),\n  );\n  return { publicados"]] },
+  { id: "C22", regla: "el grid del constructor reconoce las unidades sólo por is_unit", archivo: "lib/db.ts",
+    cambios: [["      .is(\"parent_id\", null) // Una unidad es la que tiene desarrollo (entradas 177 y 178), aunque su `is_unit` no lo diga\n", ""]] },
 ];
 
 const solo = process.argv.includes("--solo") ? new Set(process.argv[process.argv.indexOf("--solo") + 1].split(",")) : null;

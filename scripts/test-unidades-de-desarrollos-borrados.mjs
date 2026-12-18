@@ -30,6 +30,7 @@ const PROYECTO = "https://fixture.supabase.co";
 const SITIO = "52a40ed8-afe3-4a9a-976c-735d2ae93406";
 const RUTH = "a5a5a5a5-0000-4000-8000-0000000000a5";
 const OTRA = "6f1c0d3e-0000-4000-8000-0000000000b7";
+const TERCERA = "7a2b0c4d-0000-4000-8000-0000000000c9";
 
 function loadModule(relativePath, dependencies) {
   const file = new URL(`../${relativePath}`, import.meta.url);
@@ -74,8 +75,16 @@ const PROPIEDADES = [
   unidad(602, 999),
   desarrollo(701, { id_usuario: OTRA }),
   unidad(702, 701),
+  desarrollo(801),
+  unidad(802, 801),
+  // Datos incoherentes: tiene desarrollo aunque su `is_unit` diga que no. La regla es la de `parent_id`.
+  comun(1001, { is_unit: false, parent_id: 841 }),
   comun(19, { is_unit: true, parent_id: null, nombre: "Local en renta", id_tipo_accion: 2, precio: 15_000 }),
   comun(20, { is_unit: true, parent_id: null, status: "pausado" }),
+  // Otra cuenta, con todos sus desarrollos borrados y una suelta.
+  desarrollo(901, { id_usuario: TERCERA, status: "eliminado" }),
+  unidad(902, 901, { id_usuario: TERCERA }),
+  comun(903, { id_usuario: TERCERA, is_unit: false, parent_id: null }),
 ];
 
 /** Las unidades que no se publican por su desarrollo, cada una con su razón. */
@@ -86,10 +95,13 @@ const OCULTAS = [
   [402, "su desarrollo 401 está pausado"],
   [302, "su desarrollo 301 es de un propietario y no está aprobado"],
   [602, "su desarrollo 999 no existe"],
+  [1001, "tiene desarrollo (841, eliminado) aunque su is_unit diga false"],
 ];
 /** Lo que el sitio de Ruth publica, como hoy: el desarrollo y su unidad, la de un desarrollo aprobado, la de un desarrollo
  *  publicado de otra cuenta (la regla mira la publicación del desarrollo, no de quién es) y la suelta. */
-const PUBLICADAS = [742, 745, 501, 502, 702, 19];
+const PUBLICADAS = [742, 745, 501, 502, 702, 801, 802, 19];
+/** Los desarrollos publicados de las unidades del inventario de Ruth: más que el `maxFilas` de la prueba del `max-rows` (3). */
+const DESARROLLOS_PUBLICADOS = [501, 701, 742, 801];
 /** La referencia: una propiedad suelta del inventario que no está publicada. */
 const NO_PUBLICADA = 20;
 
@@ -104,8 +116,9 @@ const POSTS = [842, 745, 19, NO_PUBLICADA, 1294].map((property_id, i) => ({
   author_id: RUTH, is_published: true, created_at: `2026-12-1${i}T10:00:00Z`,
 }));
 
-/** `maxFilas`: el `max-rows` de PostgREST. `falla(tabla, params)`: la lectura que debe responder un error de la base. */
-function harness({ maxFilas = 1000, falla = () => false } = {}) {
+/** `maxFilas`: el `max-rows` de PostgREST. `falla(tabla, params)`: la lectura que debe responder un error de la base.
+ *  `inventario`: las cuentas cuyo inventario publica el sitio. */
+function harness({ maxFilas = 1000, falla = () => false, inventario = [RUTH] } = {}) {
   const lecturas = [];
   const tablas = {
     propiedades: PROPIEDADES,
@@ -125,11 +138,17 @@ function harness({ maxFilas = 1000, falla = () => false } = {}) {
   const contexto = { siteId: SITIO, userId: RUTH, organizationId: null, accessBasis: "legacy_grant" };
   const dependencias = {
     "next/server": { NextRequest, NextResponse },
-    "@/lib/auth": { authMiddleware: async () => contexto, getInventoryUserIds: async () => [RUTH] },
+    "@/lib/auth": { authMiddleware: async () => contexto, getInventoryUserIds: async () => inventario },
     "@/lib/lead-operation": loadModule("lib/lead-operation.ts", {}),
     "@/lib/property-publication": loadModule("lib/property-publication.ts", {}),
     "@/lib/supabase": { supabase: cliente },
   };
+  // El bloque `PropertyGridV2` del constructor de sitios lee con lib/db.ts.
+  const db = loadModule("lib/db.ts", {
+    "./supabase": { supabase: cliente },
+    "./property-publication": dependencias["@/lib/property-publication"],
+    "./site-owner": {},
+  });
   const lista = loadModule("app/api/cbf/properties/route.ts", dependencias);
   const ficha = loadModule("app/api/cbf/properties/[id]/route.ts", dependencias);
   const posts = loadModule("app/api/cbf/posts/route.ts", dependencias);
@@ -140,6 +159,7 @@ function harness({ maxFilas = 1000, falla = () => false } = {}) {
     listar: async (consulta = "") => comoJson(await lista.GET(pedir(`/api/cbf/properties${consulta}`))),
     porId: async (id) => comoJson(await ficha.GET(pedir(`/api/cbf/properties/${id}`), { params: Promise.resolve({ id: String(id) }) })),
     posts: async () => comoJson(await posts.GET(pedir("/api/cbf/posts"))),
+    grid: (usuario) => db.getPropertiesByUser(usuario),
   };
 }
 
@@ -165,7 +185,8 @@ test("lista: el sitio recibe lo publicado de su inventario sin las unidades de u
 test("lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas", async () => {
   const api = harness();
   const vistas = [];
-  for (let offset = 0; offset < PUBLICADAS.length + 2; offset += 2) {
+  let paginas = 0;
+  for (let offset = 0; offset < PUBLICADAS.length + 2; offset += 2, paginas++) {
     const { status, cuerpo } = await api.listar(`?limit=2&offset=${offset}`);
     assert.equal(status, 200);
     assert.equal(cuerpo.pagination.total, PUBLICADAS.length, `offset ${offset}: el total es el de lo publicado`);
@@ -174,17 +195,27 @@ test("lista: el filtro va en la consulta, así que cada página trae lo publicad
   }
   assert.deepEqual(ordenadas(vistas), ordenadas(PUBLICADAS), "las páginas juntas son lo publicado, sin repetir ni saltar");
   const paginadas = api.lecturas.filter((l) => l.startsWith("propiedades?select=id,nombre"));
-  assert.equal(paginadas.length, 4);
+  assert.equal(paginadas.length, paginas);
   for (const lectura of paginadas) {
     const filtro = /&or=\(parent_id\.is\.null,parent_id\.in\.\(([0-9,]+)\)\)/.exec(lectura);
     assert.ok(filtro, "la consulta paginada lleva el filtro del desarrollo");
-    assert.deepEqual(ordenadas(filtro[1].split(",").map(Number)), [501, 701, 742], "sólo los desarrollos publicados");
+    assert.deepEqual(ordenadas(filtro[1].split(",").map(Number)), DESARROLLOS_PUBLICADOS, "sólo los desarrollos publicados");
+  }
+  // Las lecturas previas: las unidades sólo del inventario del sitio, y las dos en un orden estable para paginar.
+  const deUnidades = api.lecturas.filter((l) => l.startsWith("propiedades?select=parent_id&"));
+  assert.ok(deUnidades.length >= paginas);
+  for (const lectura of deUnidades) {
+    assert.match(lectura, new RegExp(`&id_usuario=in\\.\\(${RUTH}\\)&`), "sólo las unidades del inventario del sitio, no las de toda la base");
+    assert.match(lectura, /&order=id\.asc&/, "un orden estable para paginar");
+  }
+  for (const lectura of api.lecturas.filter((l) => l.startsWith("propiedades?select=id&id=in."))) {
+    assert.match(lectura, /&order=id\.asc&/, "un orden estable para paginar");
   }
 });
 
 test("lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas", async () => {
-  // Con 3 filas por respuesta, las 9 unidades publicadas del inventario llegan en 3 páginas; sin leerlas todas, las de los
-  // desarrollos publicados (742, 501 y 701) se perderían junto con las ocultas.
+  // Con 3 filas por respuesta, las 11 unidades publicadas del inventario llegan en 4 páginas, y sus 4 desarrollos publicados en 2;
+  // sin leerlas todas, las unidades de los desarrollos publicados se perderían junto con las ocultas.
   const api = harness({ maxFilas: 3 });
   const vistas = [];
   for (let offset = 0; offset < PUBLICADAS.length; offset += 2) {
@@ -193,6 +224,8 @@ test("lista: con el max-rows de PostgREST, los desarrollos de todas las unidades
     vistas.push(...ids(cuerpo));
   }
   assert.deepEqual(ordenadas(vistas), ordenadas(PUBLICADAS), "una unidad de un desarrollo publicado no se pierde por el tope de filas");
+  const deDesarrollos = api.lecturas.filter((l) => l.startsWith("propiedades?select=id&id=in."));
+  assert.ok(deDesarrollos.some((l) => l.includes("&offset=3&")), "los desarrollos publicados también se leen por páginas");
 });
 
 test("lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy", async () => {
@@ -204,7 +237,8 @@ test("lista: las unidades de un desarrollo no publicado no salen por parent_id n
   }
   assert.deepEqual(ids((await api.listar("?parent_id=742")).cuerpo), [745], "la pausada 746 sigue fuera, como hoy");
   assert.deepEqual(ids((await api.listar("?parent_id=701")).cuerpo), [702]);
-  assert.deepEqual(ordenadas(ids((await api.listar("?is_unit=true")).cuerpo)), [19, 502, 702, 745]);
+  assert.deepEqual(ordenadas(ids((await api.listar("?is_unit=true")).cuerpo)), [19, 502, 702, 745, 802]);
+  assert.deepEqual(ids((await api.listar("?is_unit=false")).cuerpo).includes(1001), false, "1001 tiene desarrollo aunque diga is_unit false");
 });
 
 test("por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe", async () => {
@@ -221,7 +255,7 @@ test("por id: una unidad sin su desarrollo publicado es el mismo 404 que una no 
   api.lecturas.length = 0;
   await api.porId(842);
   assert.deepEqual(api.lecturas.filter((l) => l.includes("id=in.")), [
-    "propiedades?select=id&id=in.(841)&status=eq.activo&or=(origen_propiedad.is.null,origen_propiedad.neq.owner,aprobacion_status.eq.aprobado)",
+    "propiedades?select=id&id=in.(841)&status=eq.activo&or=(origen_propiedad.is.null,origen_propiedad.neq.owner,aprobacion_status.eq.aprobado)&order=id.asc&offset=0&limit=1000",
   ], "una lectura del desarrollo, con el estado y el gate en la consulta");
   api.lecturas.length = 0;
   await api.porId(19);
@@ -248,4 +282,26 @@ test("si la base no responde por el desarrollo, cada ruta responde su error, no 
   assert.deepEqual(await api.porId(842), { status: 500, cuerpo: { error: "Error al obtener la propiedad" } });
   assert.deepEqual(await api.posts(), { status: 500, cuerpo: { error: "Error al obtener posts" } });
   assert.equal((await api.porId(19)).status, 200, "una suelta no depende de esa lectura");
+});
+
+test("si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades", async () => {
+  const api = harness({ falla: (tabla, params) => tabla === "propiedades" && (params.get("id") ?? "").startsWith("in.") });
+  assert.deepEqual(await api.listar(), { status: 500, cuerpo: { error: "Error al obtener propiedades" } });
+});
+
+test("un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas", async () => {
+  const sinUnidades = await harness({ inventario: [OTRA] }).listar();
+  assert.equal(sinUnidades.status, 200);
+  assert.deepEqual(ids(sinUnidades.cuerpo), [701], "el filtro queda en parent_id.is.null y lo suelto sale");
+  assert.equal(sinUnidades.cuerpo.pagination.total, 1);
+  const borrados = await harness({ inventario: [TERCERA] }).listar();
+  assert.equal(borrados.status, 200);
+  assert.deepEqual(ids(borrados.cuerpo), [903], "902: su desarrollo 901 está eliminado y no hay ningún desarrollo publicado");
+  assert.equal(borrados.cuerpo.pagination.total, 1);
+});
+
+test("el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false", async () => {
+  const api = harness();
+  const vistas = (await api.grid(RUTH)).map((p) => p.id);
+  assert.deepEqual(ordenadas(vistas), [501, 742, 801], "los desarrollos publicados de Ruth, sin 1001 ni ninguna unidad");
 });

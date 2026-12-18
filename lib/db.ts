@@ -140,6 +140,7 @@ export async function getPropertiesByUser(userId: string, limit: number = 50) {
       .select(SELECT_PROPIEDAD_PUBLICA)
       .eq("id_usuario", userId)
       .eq("is_unit", false) // Solo propiedades principales, no unidades
+      .is("parent_id", null) // Una unidad es la que tiene desarrollo (entradas 177 y 178), aunque su `is_unit` no lo diga
       .eq("status", PUBLIC_STATUS)
       .or(APPROVAL_GATE)
       .order("created_at", { ascending: false })
