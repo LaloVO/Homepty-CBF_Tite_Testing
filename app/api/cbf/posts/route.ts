@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authMiddleware, getInventoryUserIds } from "@/lib/auth";
-import { esPublicable, proyectarPropiedadPublica } from "@/lib/property-publication";
+import { desarrollosPublicados, esPublicable, proyectarPropiedadPublica } from "@/lib/property-publication";
 import { supabase } from "@/lib/supabase";
 
 /**
  * GET /api/cbf/posts
  * Devuelve los posts/blogs publicados del hub escritos por el autor del sitio.
- * Cada post con property_id incluye las columnas públicas de la propiedad si está publicada;
- * si no lo está, `property` es `null` (ver lib/property-publication.ts).
+ * Cada post con property_id incluye las columnas públicas de la propiedad si está publicada (y, si es
+ * una unidad, también su desarrollo); si no lo está, `property` es `null` (ver lib/property-publication.ts).
  *
  * Headers requeridos:
  * - Authorization: Bearer <cbf_api_key>
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
           id, nombre, descripcion, precio, moneda, show_prices, area, area_construida,
           habitaciones, banios, estacionamientos, colonia,
           id_tipo_accion, latitud, longitud,
-          status, origen_propiedad, aprobacion_status,
+          status, origen_propiedad, aprobacion_status, parent_id,
           imagenes_propiedades ( image_url )
         )`
       )
@@ -71,10 +71,23 @@ export async function GET(request: NextRequest) {
       return !community?.is_private;
     });
 
+    // Entradas 177 y 178: la unidad de un desarrollo que no está publicado no viaja con el post, como una no publicada.
+    const propiedadDe = (p: (typeof visibles)[number]) => (Array.isArray(p.property) ? p.property[0] : p.property);
+    const desarrollos = visibles.map(propiedadDe).filter((propiedad) => propiedad?.parent_id != null).map((propiedad) => Number(propiedad.parent_id));
+    const { publicados, error: errorDesarrollos } = await desarrollosPublicados(supabase, desarrollos);
+    if (errorDesarrollos) {
+      console.error("Error al obtener los desarrollos de las propiedades de los posts:", errorDesarrollos);
+      return NextResponse.json(
+        { error: "Error al obtener posts" },
+        { status: 500 }
+      );
+    }
+
     const posts = visibles.map((p) => {
       const tags: string[] = p.tags ?? [];
       const isBlog = tags.includes("blog") || tags.includes("articulo");
-      const property = Array.isArray(p.property) ? p.property[0] : p.property;
+      const embebida = propiedadDe(p);
+      const property = embebida?.parent_id != null && !publicados.has(Number(embebida.parent_id)) ? null : embebida;
       const publica = property && esPublicable(property) ? proyectarPropiedadPublica(property) : null;
       return {
         id: p.id,

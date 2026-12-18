@@ -8,12 +8,15 @@
  *   (`homepty_new/src/lib/share/publicacion.ts`, `Homepty_welcome/lib/property/publication.ts`):
  *   `status = 'activo'` y, si la capturó un propietario, aprobada. Se replica la política, no se
  *   inventa otra; las copias deben converger.
+ * - **Una unidad, con su desarrollo publicado.** Una unidad (`parent_id` no nulo) sólo sale si su
+ *   desarrollo también pasa esa política (owner, entradas 177 y 178; ver `desarrollosPublicados`).
  * - **Columnas explícitas.** Las que leen los sitios y son públicas; nunca `select('*')`. No salen
  *   `direccion` (ni calle, números, código postal ni folio real), comisiones, propietario, moderación,
  *   borradores de captura, datos de EasyBroker ni vectores.
  * - **Precio oculto.** Con `show_prices = false` el precio sale `null` y `show_prices` se conserva
  *   para que el sitio diga «Precio a consultar».
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Estado de inventario que se publica. */
 export const PUBLIC_STATUS = "activo";
@@ -35,6 +38,65 @@ export function esPublicable(fila: {
 }): boolean {
   if (fila.status !== PUBLIC_STATUS) return false;
   return fila.origen_propiedad !== "owner" || fila.aprobacion_status === "aprobado";
+}
+
+/**
+ * Una unidad (`parent_id` no nulo) sólo es pública si su desarrollo también lo es, con esta misma política. Owner, entradas
+ * 177 y 178: Ruth Flores borró 8 desarrollos y sus 13 unidades, que seguían `activo`, le seguían llegando a su sitio por
+ * `/api/cbf/properties`. Sin su desarrollo publicado, la unidad responde como cualquier propiedad no publicada.
+ *
+ * `parent_id` no tiene llave foránea, así que PostgREST no puede embeber al padre: se le pregunta a la base cuáles de estos
+ * desarrollos están publicados, con la política en la consulta.
+ */
+export async function desarrollosPublicados(
+  cliente: SupabaseClient,
+  ids: Iterable<number>,
+): Promise<{ publicados: Set<number>; error: unknown }> {
+  const unicos = [...new Set(ids)];
+  if (!unicos.length) return { publicados: new Set(), error: null };
+  const { data, error } = await cliente
+    .from("propiedades")
+    .select("id")
+    .in("id", unicos)
+    .eq("status", PUBLIC_STATUS)
+    .or(APPROVAL_GATE);
+  return { publicados: new Set((data ?? []).map((fila) => Number(fila.id))), error };
+}
+
+/**
+ * El filtro `.or()` de un listado de un inventario: las propiedades sueltas y las unidades de un desarrollo publicado. Va en
+ * la consulta, no en memoria, para que el conteo y la paginación (los sitios paginan con `total`) sean los de lo publicado.
+ * Lee los desarrollos de las unidades publicadas del inventario, por páginas hasta su conteo (PostgREST corta cada respuesta
+ * en su `max-rows`), y después cuáles de ellos están publicados.
+ */
+export async function filtroDeDesarrolloPublicado(
+  cliente: SupabaseClient,
+  usuarios: string[],
+): Promise<{ filtro: string | null; error: unknown }> {
+  const padres = new Set<number>();
+  for (let desde = 0, total = 1; desde < total; ) {
+    const { data, error, count } = await cliente
+      .from("propiedades")
+      .select("parent_id", { count: "exact" })
+      .in("id_usuario", usuarios)
+      .eq("status", PUBLIC_STATUS)
+      .or(APPROVAL_GATE)
+      .not("parent_id", "is", null)
+      .order("id", { ascending: true })
+      .range(desde, desde + 999);
+    if (error) return { filtro: null, error };
+    const filas = data ?? [];
+    for (const fila of filas) padres.add(Number(fila.parent_id));
+    if (!filas.length) break;
+    desde += filas.length;
+    total = count ?? 0;
+  }
+  const { publicados, error } = await desarrollosPublicados(cliente, padres);
+  if (error) return { filtro: null, error };
+  return {
+    filtro: publicados.size ? `parent_id.is.null,parent_id.in.(${[...publicados].join(",")})` : "parent_id.is.null",
+    error: null,
+  };
 }
 
 /**

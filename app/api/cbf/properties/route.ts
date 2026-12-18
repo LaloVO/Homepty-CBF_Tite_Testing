@@ -5,6 +5,7 @@ import {
   APPROVAL_GATE,
   PUBLIC_STATUS,
   SELECT_PROPIEDAD_PUBLICA,
+  filtroDeDesarrolloPublicado,
   proyectarPropiedadPublica,
 } from "@/lib/property-publication";
 import { supabase } from "@/lib/supabase";
@@ -12,7 +13,7 @@ import { supabase } from "@/lib/supabase";
 /**
  * GET /api/cbf/properties
  * Obtiene las propiedades publicadas del inventario del sitio, con sus columnas públicas
- * (ver lib/property-publication.ts)
+ * (ver lib/property-publication.ts). Una unidad sale sólo si su desarrollo también está publicado.
  * 
  * Headers requeridos:
  * - Authorization: Bearer <cbf_api_key>
@@ -72,6 +73,17 @@ export async function GET(request: NextRequest) {
       }
       query = query.eq("parent_id", parsedParentId);
     }
+
+    // Entradas 177 y 178: una unidad sale sólo si su desarrollo también está publicado, también en la consulta.
+    const { filtro: conDesarrolloPublicado, error: errorDesarrollos } = await filtroDeDesarrolloPublicado(supabase, inventoryUserIds);
+    if (errorDesarrollos || !conDesarrolloPublicado) {
+      console.error("Error al obtener los desarrollos publicados:", errorDesarrollos);
+      return NextResponse.json(
+        { error: "Error al obtener propiedades" },
+        { status: 500 }
+      );
+    }
+    query = query.or(conDesarrolloPublicado);
 
     const { data, error, count } = await query;
 

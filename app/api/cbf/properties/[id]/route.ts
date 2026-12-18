@@ -5,6 +5,7 @@ import {
   APPROVAL_GATE,
   PUBLIC_STATUS,
   SELECT_PROPIEDAD_PUBLICA,
+  desarrollosPublicados,
   proyectarPropiedadPublica,
 } from "@/lib/property-publication";
 import { supabase } from "@/lib/supabase";
@@ -12,7 +13,8 @@ import { supabase } from "@/lib/supabase";
 /**
  * GET /api/cbf/properties/[id]
  * Obtiene una propiedad publicada por ID, con sus columnas públicas (ver lib/property-publication.ts).
- * Una propiedad no publicada responde 404, igual que una que no existe.
+ * Una propiedad no publicada responde 404, igual que una que no existe; también una unidad cuyo
+ * desarrollo no está publicado.
  * 
  * Headers requeridos:
  * - Authorization: Bearer <cbf_api_key>
@@ -64,6 +66,25 @@ export async function GET(
         { error: "Error al obtener la propiedad" },
         { status: 500 }
       );
+    }
+
+    // Entradas 177 y 178: sin su desarrollo publicado, la unidad es el mismo 404 que una no publicada.
+    const parentIdDeLaFila = (data as { parent_id?: unknown }).parent_id;
+    if (parentIdDeLaFila != null) {
+      const { publicados, error: errorDesarrollo } = await desarrollosPublicados(supabase, [Number(parentIdDeLaFila)]);
+      if (errorDesarrollo) {
+        console.error("Error al obtener el desarrollo de la propiedad:", errorDesarrollo);
+        return NextResponse.json(
+          { error: "Error al obtener la propiedad" },
+          { status: 500 }
+        );
+      }
+      if (!publicados.has(Number(parentIdDeLaFila))) {
+        return NextResponse.json(
+          { error: "Propiedad no encontrada" },
+          { status: 404 }
+        );
+      }
     }
 
     // HPY-205 — La operación publicada con su nombre del catálogo (ver /api/cbf/properties).
