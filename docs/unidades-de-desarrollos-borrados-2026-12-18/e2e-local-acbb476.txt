@@ -1,0 +1,14 @@
+# 1. La base responde (el inventario de ruth-flores: 166 publicadas, 13 de ellas unidades de sus 8 desarrollos borrados)
+GET /api/cbf/properties (2 páginas de 100) -> 200 200 total 153, recibidas 153 (153 distintas), de las 13: []
+GET /api/cbf/properties/[id] -> 842:404 1291:404 1190:404 1193:404 1209:404 1210:404 1214:404 1217:404 1218:404 1227:404 1221:404 1294:404 1295:404  (cuerpo de la última: {"error":"Propiedad no encontrada"})
+GET /api/cbf/properties/[id] -> 745:200 816:200 817:200 742:200 814:200  (cuerpo de la última: {"success":true,"data":{"id":814,"nombre":null,"tipo":null,")
+GET /api/cbf/properties?parent_id=841 -> 200 total 0
+GET /api/cbf/properties?parent_id=1293 -> 200 total 0
+GET /api/cbf/properties?parent_id=742 -> 200 total 7
+GET /api/cbf/properties?parent_id=814 -> 200 total 4
+GET /api/cbf/posts -> 200 post-742: property 742, post-745: property 745, post-842: property null
+# 2. La misma instancia de next start, ahora con la lectura de los desarrollos fallando
+GET /api/cbf/properties (2 páginas de 100) -> 500 500 error {"error":"Error al obtener propiedades"} {"error":"Error al obtener propiedades"}
+GET /api/cbf/properties/[id] -> 745:500 842:500  (cuerpo de la última: {"error":"Error al obtener la propiedad"})
+GET /api/cbf/properties/[id] -> 742:200 814:200  (cuerpo de la última: {"success":true,"data":{"id":814,"nombre":null,"tipo":null,")
+GET /api/cbf/posts -> 500 {"error":"Error al obtener posts"}

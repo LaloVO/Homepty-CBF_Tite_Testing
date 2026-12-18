@@ -20,10 +20,11 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
 
 | Archivo | Cambio |
 | --- | --- |
-| `lib/property-publication.ts` | `desarrollosPublicados(cliente, ids)`: cuáles de esos desarrollos pasan la política, preguntado a la base (`id in (…)`, `status = activo` y el gate). `filtroDeDesarrolloPublicado(cliente, usuarios)`: el `.or()` de un listado del inventario, `parent_id.is.null,parent_id.in.(<desarrollos publicados>)`; lee primero los desarrollos de las unidades publicadas del inventario, por páginas hasta su conteo (PostgREST corta cada respuesta en su `max-rows`). |
+| `lib/property-publication.ts` | `desarrollosPublicados(cliente, ids)`: cuáles de esos desarrollos pasan la política, preguntado a la base (`id in (…)`, `status = activo` y el gate). `filtroDeDesarrolloPublicado(cliente, usuarios)`: el `.or()` de un listado del inventario, `parent_id.is.null,parent_id.in.(<desarrollos publicados>)`, o sólo `parent_id.is.null` si no hay ninguno; lee primero los desarrollos de las unidades publicadas del inventario. Las dos lecturas van por páginas hasta su conteo, con orden estable (`todasLasFilas`): PostgREST corta cada respuesta en su `max-rows`. |
 | `app/api/cbf/properties/route.ts` | La consulta lleva ese filtro, junto a los demás: el conteo (`total`) y la paginación son los de lo publicado. Si la base no responde, 500 «Error al obtener propiedades», como cuando falla la lista. |
 | `app/api/cbf/properties/[id]/route.ts` | Una unidad sin su desarrollo publicado responde el mismo 404 `{"error":"Propiedad no encontrada"}` que una no publicada o una que no existe; si la base no responde por el desarrollo, 500 «Error al obtener la propiedad». |
-| `app/api/cbf/posts/route.ts` | El embebido de la propiedad pide `parent_id`; la unidad de un desarrollo no publicado no viaja con su post (`property: null`, como una no publicada); el post sigue. Si la base no responde por los desarrollos, 500 «Error al obtener posts». La propiedad de un post ahora trae `parent_id`, una columna pública que `/properties` ya entrega. |
+| `app/api/cbf/posts/route.ts` | El embebido de la propiedad pide `parent_id`; la unidad de un desarrollo no publicado no viaja con su post (`property: null`, como una no publicada); el post sigue. Si la base no responde por los desarrollos, 500 «Error al obtener posts». La propiedad de un post ahora trae `parent_id`, una columna pública que `/properties` ya entrega y que CBF-Sites ya tipa (`CBFProperty.parent_id`). |
+| `lib/db.ts` | `getPropertiesByUser` (el bloque `PropertyGridV2` del constructor): además de `is_unit = false`, `parent_id IS NULL`. Una unidad es la que tiene desarrollo; nada en el esquema obliga a que `is_unit` lo diga (revisión, hallazgo 5). |
 | `scripts/test-unidades-de-desarrollos-borrados.mjs` (nueva, en `test:site-runtime`), `scripts/postgrest-falso.mjs` (nuevo) | La prueba (abajo) y el PostgREST falso que usa. |
 
 ### Lo decidido y por qué
@@ -32,56 +33,82 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
   `id_status_propiedad` e `id_usuario_owner`), así que PostgREST no puede embeber al padre. Agregarla, o una vista o una función, sería una
   migración de la Suite, fuera de este encargo. Por eso el listado hace dos lecturas cortas antes de la suya: los `parent_id` de las
   unidades publicadas del inventario (111 filas de una sola columna para Ruth) y cuáles de esos desarrollos están publicados (33 de 41).
+  Son dos viajes más a la base por petición de la lista (la de Ruth pide dos páginas). Welcome ya arma así su búsqueda: una lectura previa
+  de unidades y `or` con listas encadenados a `.or(APPROVAL_GATE)` (`lib/property/search-pool.ts`).
 - **Una lista de permitidos, no de excluidos.** El filtro deja pasar las sueltas y las unidades de los desarrollos que se leyeron
   publicados. Una unidad que aparezca entre las dos lecturas queda fuera de esa respuesta (falla cerrado) en vez de colarse.
 - **La regla mira la publicación del desarrollo, no de quién es.** Un desarrollo publicado de otra cuenta no oculta a su unidad del
   inventario del sitio; la regla del owner es «sólo es pública si su desarrollo también lo es».
-- **Límite conocido.** La lectura de los desarrollos publicados y el `in.(…)` de la consulta crecen con el número de desarrollos con
-  unidades publicadas de un inventario (41 en el de Ruth, el más grande hoy: 111 unidades). Cerca de mil desarrollos en un solo inventario
-  pedirían que la base haga el cruce (una vista o una función de la Suite).
+- **Un fallo no es una ausencia.** Si la base no responde por los desarrollos, la lista, la ficha y los posts responden su 500 de siempre,
+  nunca una lista sin unidades con el total rebajado.
+- **Límite conocido.** El `in.(…)` de la segunda lectura y de la consulta crece con el número de desarrollos con unidades publicadas de un
+  inventario (41 en el de Ruth, el más grande hoy: 111 unidades). Cerca de mil desarrollos en un solo inventario pedirían que la base haga
+  el cruce (una vista o una función de la Suite).
 
 ### Lo que se revisó y no cambió
 
-- `lib/db.ts` `getPropertiesByUser` (el bloque `PropertyGridV2` del constructor) filtra `is_unit = false`: no lista unidades (las 125
-  unidades publicadas de producción tienen `is_unit = true`). `getPropertyById` no la llama nadie.
+- `lib/db.ts` `getPropertyById` no la llama nadie.
 - `src/app/sites/[subdomain]/page.tsx` no se sirve: con `app/` en la raíz, Next ignora `src/app`
   (`node_modules/next/dist/lib/find-pages-dir.js`, «prioritize ./${name} over ./src/${name}»). En producción
   `/sites/ruth-flores` y `/api/cbf/admin/add-custom-domain` (de `src/app`) responden la página «Ruta interna» de `app/[...slug]`.
 - `POST /api/cbf/leads` liga el lead a una propiedad del inventario que no esté `eliminado` (HPY-205): no publica la propiedad y su regla
   no es la de publicación (una pausada recibe leads). Las 13 dejan de pasar cuando la Suite las marque `eliminado` (el otro encargo).
+- Next 16 no guarda en caché los `fetch` del servidor ni los GET de las rutas por omisión, y el repo no lo activa (`next.config.ts` sin
+  caché, ningún `fetchCache`, `revalidate` ni `use cache`): la corrida con `next start` lo confirma (ronda 2, abajo). En Welcome (Next 14.2)
+  sí hizo falta `fetchCache = 'force-no-store'`.
 - No hay sitemap ni robots en el repo.
 
-## Verificación
+## Verificación (cabeza de código acbb476)
 
 | Qué | Resultado |
 | --- | --- |
-| `pnpm test:site-runtime` | 112 de 112 (105 de la base + 7 nuevas); 0 omitidas. |
-| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba) | 0 de 7: las 7 fallan por aserción. |
-| Mutaciones (`mutar.mjs`, `resultado.json`) | 14 de 14 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), sin leer por páginas (C05), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado (C12), posts sin la regla (C10) o sin pedir `parent_id` (C11), y el desarrollo sin el estado (C13) o sin el gate (C14). |
+| `pnpm test:site-runtime` | 115 de 115 (105 de la base + 10 nuevas); 0 omitidas. |
+| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba y su PostgREST falso) | 0 de 10, las 10 por aserción (`prueba-sin-arreglo-024b6fe.tap`). |
+| Mutaciones (`mutar.mjs`, `resultado.json`) | 22 de 22 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), las lecturas previas sin páginas (C05) o la de los desarrollos siempre desde la primera (C18), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado en los posts (C12) y en la lista (C15), posts sin la regla (C10) o sin pedir `parent_id` (C11), el desarrollo sin el estado (C13) o sin el gate (C14), el filtro vacío nulo (C16) o abierto (C17), la lectura de las unidades sin el inventario (C19), sin orden (C20) o la de los desarrollos sin orden (C21), y el grid sólo por `is_unit` (C22). |
 | `npx tsc --noEmit` | exit 0. |
 | `pnpm lint` | exit 1, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos que en 024b6fe; ninguno de los que se tocaron o agregaron. |
-| Las rutas reales contra producción (`contra-produccion.mjs`) | Sobre una instantánea de sólo lectura de `propiedades` (339 filas: el inventario de Ruth, los desarrollos de sus unidades y controles; sólo id, estado, origen, aprobación, `is_unit`, `parent_id`, `created_at`, operación y si es de Ruth). Con 024b6fe: la lista da 166 con las 13 y cada una 200 por id; `parent_id=841` y `=1293` dan 2 (`contra-produccion-sin-arreglo-024b6fe.json`). Con el arreglo: 153 (166 − 13, el mismo número que la consulta SQL directa), ninguna de las 13, cada una 404; 841 y 1293 dan 0; 742 y 814 siguen en 7 y 4, y 742, 745, 814, 816 y 817 siguen 200 (`contra-produccion-con-arreglo.json`). |
+| `pnpm test:supabase-keys` | exit 0: sin llaves de Supabase en los archivos versionados. |
+| `next build` | Con Turbopack (el de `pnpm build`) falla aquí al resolver la fuente de Google de `SitesLanding.tsx` («next/font/google queries have exactly one entry»), igual en 024b6fe: no lo toca este cambio. Con `next build --webpack`, exit 0. |
+| `next start` contra un Supabase falso local (`e2e-local.sh`, `supabase-local.mjs`) | El build de webpack servido con `next start` y pedido con `curl` y una llave de prueba; el Supabase falso sirve el PostgREST falso sobre una instantánea de producción leída en sólo lectura (339 filas: el inventario de Ruth, los desarrollos de sus unidades y controles; sólo id, estado, origen, aprobación, `is_unit`, `parent_id`, `created_at`, operación y si es de Ruth) y lo mínimo para que la llave pase. Ronda 1, la base responde: la lista en dos páginas de 100 da `total` 153 y 153 distintas, ninguna de las 13; las 13 dan 404 «Propiedad no encontrada» por id; 745, 816, 817, 742 y 814, 200; `parent_id=841` y `=1293`, 0; `=742`, 7; `=814`, 4; los posts llevan 745 y 742 y el de 842 va con `property: null`. Ronda 2, la misma instancia con la lectura de los desarrollos fallando: la lista, 745 y 842 por id y los posts dan 500; 742 y 814 (sin desarrollo) siguen 200 (`e2e-local-acbb476.txt`). |
+| Las rutas reales sobre la instantánea (`contra-produccion.mjs`) | Con el PostgREST falso, sin `next start`. Con 024b6fe: la lista da 166 con las 13 y cada una 200 por id; `parent_id=841` y `=1293` dan 2 (`contra-produccion-sin-arreglo-024b6fe.json`). Con el arreglo: 153, ninguna de las 13, cada una 404; 841 y 1293 dan 0; 742 y 814 siguen en 7 y 4 (`contra-produccion-con-arreglo.json`). |
 | CBF de producción con la llave del sitio #9 (sólo lectura) | `/api/cbf/properties/842` 404 `{"error":"Propiedad no encontrada"}` (842 no es de su inventario): el mismo cuerpo que ahora da una unidad oculta. Su inventario no tiene publicadas (total 0), así que no sirve de control positivo. |
 
-La prueba corre las tres rutas reales con `lib/property-publication.ts` y `lib/lead-operation.ts` reales y el constructor de consultas real
-de supabase-js contra un PostgREST falso que evalúa los filtros que llegan en la URL, devuelve sólo las columnas pedidas y corta cada
-respuesta en su `max-rows`. Cubre: la lista completa y su total; las páginas de 2 en 2 (cada una llena, el mismo total, juntas lo
-publicado); el `max-rows` en 3 (los desarrollos se leen por páginas); `parent_id` de un desarrollo oculto igual que uno que no existe;
-`is_unit=true`; el 404 por id igual al de una no publicada y al de una que no existe; los posts; y el 500 si la base no responde por el
-desarrollo.
+Ningún PostgREST real ejecutó todavía las consultas nuevas: las corridas sobre la instantánea usan el PostgREST falso. Lo que sí corrió
+contra la base real, en sólo lectura, es el SQL equivalente de la regla para el inventario de Ruth: 166 publicadas, 153 con la regla
+(13 ocultas), 111 unidades de 41 desarrollos. La primera ejecución real será la vista previa o la producción de Vercel.
+
+La prueba corre las tres rutas y el grid reales con `lib/property-publication.ts` y `lib/lead-operation.ts` reales y el constructor de
+consultas real de supabase-js contra el PostgREST falso, que evalúa los filtros que llegan en la URL, devuelve sólo las columnas pedidas y
+corta cada respuesta en su `max-rows`. Cubre: la lista completa y su total; las páginas de 2 en 2 (cada una llena, el mismo total, juntas
+lo publicado) con el filtro de los desarrollos publicados en cada una; que las lecturas previas lleven el inventario y `order=id.asc`; el
+`max-rows` en 3 con 4 desarrollos publicados (las dos lecturas por páginas); `parent_id` de un desarrollo oculto igual que uno que no
+existe; `is_unit`; una fila con `parent_id` e `is_unit = false`; un inventario sin unidades y uno con todos sus desarrollos borrados; el 404
+por id igual al de una no publicada y al de una que no existe; los posts; el 500 si falla cualquiera de las dos lecturas; y el grid.
+
+## Revisión (2026-12-18, `revision/REVIEW.md`): CAMBIOS REQUERIDOS, todos atendidos
+
+| Hallazgo | Qué se hizo |
+| --- | --- |
+| 1 el fallo de la segunda lectura de la lista sin prueba | Prueba «si sólo falla la lectura de los desarrollos…» (500); mutación C15. |
+| 2 el caso vacío `parent_id.is.null` nunca corría | El harness recibe el inventario; casos `[OTRA]` (sólo lo suyo) y una cuenta con todos sus desarrollos borrados (sólo su suelta); C16 y C17. |
+| 3 `desarrollosPublicados` no paginaba | Pagina con el mismo bucle (`todasLasFilas`); el `max-rows` de la prueba tiene 4 desarrollos publicados con 3 filas por respuesta; C18. |
+| 4 el alcance y el orden de la lectura previa sin aserción | La prueba de las páginas exige `id_usuario=in.(…)` y `order=id.asc`; C19, C20 y C21. |
+| 5 el grid reconocía las unidades por `is_unit` | `.is("parent_id", null)` en `getPropertiesByUser`, con su prueba; C22. |
+| 6 la evidencia exageraba una verificación y no anotaba el pendiente | Este README separa lo que corrió contra el PostgREST falso de lo que corrió contra la base; el pendiente, en la lista viva. |
 
 ## Lo que no se pudo comprobar aquí
 
 - Una vista previa de Vercel con este código: el encargo prohíbe empujar, y además las vistas previas de CBF no construyen sin las
   variables de Supabase, que sólo están en Production (así falló la vista previa 8420619569 el 2026-12-09, «Faltan las variables de
-  entorno de Supabase»). Para el agente principal, después del despliegue:
-  `GET /api/cbf/properties?limit=100` con la llave de `ruth-flores` debe dar `total` 153 sin ninguna de las 13 (o menos si la Suite ya las
-  marcó `eliminado`), y `/api/cbf/properties/842`, 404.
+  entorno de Supabase»). La corrida con `next start` de arriba es lo más cerca que se pudo llegar sin empujar.
 - El sitio `ruth-flores-cbf.vercel.app` en un navegador (prohibido en el encargo).
 
 ## Lista viva
 
 - [x] Worktree y rama desde `origin/master` 024b6fe; `node_modules` enlazado al del clon principal (mismas dependencias que 024b6fe).
 - [x] Línea base: `test:site-runtime` 105 de 105, `tsc` exit 0, `lint` 36 problemas.
-- [x] Arreglo y prueba (6b4f9ef); el falso a `scripts/postgrest-falso.mjs`, mutaciones y contra producción (5310239, 3f39ac9).
-- [ ] Revisión independiente (`revision/REVIEW.md`).
+- [x] Arreglo y prueba (6b4f9ef); el falso a `scripts/postgrest-falso.mjs`, mutaciones y la instantánea (5310239, 3f39ac9); README (1e0255e).
+- [x] Revisión independiente: CAMBIOS REQUERIDOS (`revision/REVIEW.md`); atendida en acbb476.
+- [ ] Producción (`master` en Vercel), con la autorización del owner (agente principal). Al desplegar: `GET /api/cbf/properties?limit=100`
+      (y `offset=100`) con la llave de `ruth-flores` debe dar `total` 153 sin ninguna de las 13 (menos si la Suite ya las marcó `eliminado`),
+      y `/api/cbf/properties/842`, 404.
