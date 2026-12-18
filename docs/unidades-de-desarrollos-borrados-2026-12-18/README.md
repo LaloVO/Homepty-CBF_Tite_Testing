@@ -134,6 +134,7 @@ Los 6 hallazgos de la segunda quedaron cerrados en el código; quedaban tres men
 - [x] Revisión independiente: CAMBIOS REQUERIDOS (`revision/REVIEW.md`); atendida en acbb476.
 - [x] Segunda revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-2.md`); atendida en bb8aec8.
 - [x] Tercera revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-3.md`), tres menores; atendida en e2546a1.
+- [x] Confirmación final: APROBADO (`revision/REVIEW-4.md`, sobre 1f8c058), sin hallazgos nuevos.
 - [ ] Producción (`master` en Vercel), con la autorización del owner (agente principal). Al desplegar: `GET /api/cbf/properties?limit=100`
       (y `offset=100`) con la llave de `ruth-flores` debe dar `total` igual al `con_la_regla` de `regla.sql` corrido ese día (153 el
       2026-12-18; si la Suite ya marcó las 13 `eliminado` sigue igual, porque ya no cuentan), ninguna de las 13, y
