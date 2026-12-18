@@ -2,9 +2,9 @@ TAP version 13
 # Subtest: lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado
 not ok 1 - lista: el sitio recibe lo publicado de su inventario sin las unidades de un desarrollo no publicado, y su total es el de lo publicado
   ---
-  duration_ms: 80.942708
+  duration_ms: 118.180542
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:171:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:175:1'
   failureType: 'testCodeFailure'
   error: |-
     ni las 3 de los desarrollos borrados ni las demás ocultas
@@ -57,16 +57,16 @@ not ok 1 - lista: el sitio recibe lo publicado de su inventario sin las unidades
     14: 1295
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:175:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:179:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async startSubtestAfterBootstrap (node:internal/test_runner/harness:332:3)
   ...
 # Subtest: lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas
 not ok 2 - lista: el filtro va en la consulta, así que cada página trae lo publicado y el total es el mismo en todas
   ---
-  duration_ms: 22.74
+  duration_ms: 34.842875
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:185:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:189:1'
   failureType: 'testCodeFailure'
   error: |-
     offset 0: el total es el de lo publicado
@@ -79,16 +79,16 @@ not ok 2 - lista: el filtro va en la consulta, así que cada página trae lo pub
   actual: 15
   operator: 'strictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:192:12)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:196:12)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas
 not ok 3 - lista: con el max-rows de PostgREST, los desarrollos de todas las unidades se leen por páginas
   ---
-  duration_ms: 23.08325
+  duration_ms: 40.2575
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:216:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:220:1'
   failureType: 'testCodeFailure'
   error: |-
     Expected values to be strictly equal:
@@ -101,16 +101,16 @@ not ok 3 - lista: con el max-rows de PostgREST, los desarrollos de todas las uni
   actual: 15
   operator: 'strictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:223:12)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:227:12)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy
 not ok 4 - lista: las unidades de un desarrollo no publicado no salen por parent_id ni por is_unit; las de uno publicado, como hoy
   ---
-  duration_ms: 19.559625
+  duration_ms: 26.126375
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:231:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:235:1'
   failureType: 'testCodeFailure'
   error: |-
     841: la misma ausencia que uno que no existe
@@ -318,16 +318,16 @@ not ok 4 - lista: las unidades de un desarrollo no publicado no salen por parent
         total: 2
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:236:12)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:240:12)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe
 not ok 5 - por id: una unidad sin su desarrollo publicado es el mismo 404 que una no publicada o una que no existe
   ---
-  duration_ms: 25.535958
+  duration_ms: 51.389958
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:244:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:248:1'
   failureType: 'testCodeFailure'
   error: |-
     842: su desarrollo 841 está eliminado (Ruth Flores)
@@ -436,16 +436,16 @@ not ok 5 - por id: una unidad sin su desarrollo publicado es el mismo 404 que un
         precio_periodo: ~
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:249:46)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:253:46)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy
 not ok 6 - posts: la unidad de un desarrollo no publicado no viaja con su post, como una no publicada; la publicada y la suelta, como hoy
   ---
-  duration_ms: 15.209667
+  duration_ms: 33.023542
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:265:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:269:1'
   failureType: 'testCodeFailure'
   error: |-
     842: su desarrollo 841 está eliminado
@@ -495,16 +495,16 @@ not ok 6 - posts: la unidad de un desarrollo no publicado no viaja con su post, 
     imagenes_propiedades:
   operator: 'strictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:271:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:275:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real
 not ok 7 - si la base no responde por el desarrollo, cada ruta responde su error, no la unidad ni una ausencia que parezca real
   ---
-  duration_ms: 20.638875
+  duration_ms: 27.139416
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:279:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:283:1'
   failureType: 'testCodeFailure'
   error: |-
     Expected values to be strictly deep-equal:
@@ -1773,16 +1773,16 @@ not ok 7 - si la base no responde por el desarrollo, cada ruta responde su error
         total: 15
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:281:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:285:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades
 not ok 8 - si sólo falla la lectura de los desarrollos (la segunda de la lista), la lista responde 500, no una lista sin unidades
   ---
-  duration_ms: 18.600666
+  duration_ms: 24.427792
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:287:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:291:1'
   failureType: 'testCodeFailure'
   error: |-
     Expected values to be strictly deep-equal:
@@ -3051,16 +3051,16 @@ not ok 8 - si sólo falla la lectura de los desarrollos (la segunda de la lista)
         total: 15
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:289:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:293:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas
 not ok 9 - un inventario sin unidades lista lo suyo como hoy, y uno con todos sus desarrollos borrados sólo sus sueltas
   ---
-  duration_ms: 32.928291
+  duration_ms: 42.427792
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:292:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:296:1'
   failureType: 'testCodeFailure'
   error: |-
     902: su desarrollo 901 está eliminado y no hay ningún desarrollo publicado
@@ -3080,16 +3080,16 @@ not ok 9 - un inventario sin unidades lista lo suyo como hoy, y uno con todos su
     1: 902
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:299:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:303:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
 # Subtest: el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false
 not ok 10 - el bloque PropertyGridV2 del constructor no lista unidades: tampoco la que tiene desarrollo aunque su is_unit diga false
   ---
-  duration_ms: 13.642708
+  duration_ms: 17.261583
   type: 'test'
-  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:303:1'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:307:1'
   failureType: 'testCodeFailure'
   error: |-
     los desarrollos publicados de Ruth, sin 1001 ni ninguna unidad
@@ -3115,16 +3115,672 @@ not ok 10 - el bloque PropertyGridV2 del constructor no lista unidades: tampoco 
     3: 1001
   operator: 'deepStrictEqual'
   stack: |-
-    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:306:10)
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:310:10)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
-1..10
-# tests 10
+# Subtest: si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde
+not ok 11 - si las lecturas previas llegan sin conteo, se siguen leyendo hasta una página vacía: ninguna unidad publicada se pierde
+  ---
+  duration_ms: 27.837333
+  type: 'test'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:328:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    con 3 filas por respuesta y sin conteo, todo lo publicado
+    [32m+ actual[39m [31m- expected[39m
+    
+    [39m  [
+    [39m    19,
+    [32m+[39m   302,
+    [32m+[39m   402,
+    [39m    501,
+    [39m    502,
+    [32m+[39m   602,
+    [39m    702,
+    [39m    742,
+    [39m    745,
+    [39m    801,
+    [39m    802,
+    [32m+[39m   842,
+    [32m+[39m   1001,
+    [32m+[39m   1294,
+    [32m+[39m   1295
+    [39m  ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 19
+    1: 501
+    2: 502
+    3: 702
+    4: 742
+    5: 745
+    6: 801
+    7: 802
+  actual:
+    0: 19
+    1: 302
+    2: 402
+    3: 501
+    4: 502
+    5: 602
+    6: 702
+    7: 742
+    8: 745
+    9: 801
+    10: 802
+    11: 842
+    12: 1001
+    13: 1294
+    14: 1295
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:332:10)
+    async Test.run (node:internal/test_runner/test:1069:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
+  ...
+# Subtest: un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer
+not ok 12 - un error a media paginación de las lecturas previas es el 500 de la lista, no las filas que alcanzó a leer
+  ---
+  duration_ms: 18.019084
+  type: 'test'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:335:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    falla la segunda página de select=parent_id
+    [32m+ actual[39m [31m- expected[39m
+    
+    [39m  {
+    [39m    cuerpo: {
+    [32m+[39m     data: [
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 19,
+    [32m+[39m         id_tipo_accion: 2,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: true,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Local en renta',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'RENTA',
+    [32m+[39m           id: 2,
+    [32m+[39m           nombre: 'Renta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: null,
+    [32m+[39m         precio: 15000,
+    [32m+[39m         precio_periodo: 'mensual',
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       },
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 1001,
+    [32m+[39m         id_tipo_accion: 1,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: false,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Propiedad 1001',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'COMPRAVENTA',
+    [32m+[39m           id: 1,
+    [32m+[39m           nombre: 'Compra-venta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: 841,
+    [32m+[39m         precio: 2000000,
+    [32m+[39m         precio_periodo: null,
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       },
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 802,
+    [32m+[39m         id_tipo_accion: 1,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: true,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Propiedad 802',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'COMPRAVENTA',
+    [32m+[39m           id: 1,
+    [32m+[39m           nombre: 'Compra-venta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: 801,
+    [32m+[39m         precio: 2000000,
+    [32m+[39m         precio_periodo: null,
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       }
+    [32m+[39m     ],
+    [32m+[39m     pagination: {
+    [32m+[39m       limit: 50,
+    [32m+[39m       offset: 0,
+    [32m+[39m       total: 15
+    [32m+[39m     },
+    [32m+[39m     success: true
+    [31m-[39m     error: 'Error al obtener propiedades'
+    [39m    },
+    [32m+[39m   status: 200
+    [31m-[39m   status: 500
+    [39m  }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    status: 500
+    cuerpo:
+      error: 'Error al obtener propiedades'
+  actual:
+    status: 200
+    cuerpo:
+      success: true
+      data:
+        0:
+          id: 19
+          nombre: 'Local en renta'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 15000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 2
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: true
+          parent_id: ~
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 2
+            nombre: 'Renta'
+            codigo: 'RENTA'
+          precio_periodo: 'mensual'
+        1:
+          id: 1001
+          nombre: 'Propiedad 1001'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 2000000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 1
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: false
+          parent_id: 841
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 1
+            nombre: 'Compra-venta'
+            codigo: 'COMPRAVENTA'
+          precio_periodo: ~
+        2:
+          id: 802
+          nombre: 'Propiedad 802'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 2000000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 1
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: true
+          parent_id: 801
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 1
+            nombre: 'Compra-venta'
+            codigo: 'COMPRAVENTA'
+          precio_periodo: ~
+      pagination:
+        limit: 50
+        offset: 0
+        total: 15
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:338:12)
+    async Test.run (node:internal/test_runner/test:1069:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
+  ...
+# Subtest: una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id
+ok 13 - una fila con desarrollo publicado sale aunque su is_unit diga false: la regla es la de parent_id
+  ---
+  duration_ms: 19.656542
+  type: 'test'
+  ...
+# Subtest: si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada
+not ok 14 - si la base no avanza de página ni da conteo, la lectura se rinde a las 100 páginas: un 500, no una petición colgada
+  ---
+  duration_ms: 18.318459
+  type: 'test'
+  location: '<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:351:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    [32m+ actual[39m [31m- expected[39m
+    
+    [39m  {
+    [39m    cuerpo: {
+    [32m+[39m     data: [
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 19,
+    [32m+[39m         id_tipo_accion: 2,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: true,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Local en renta',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'RENTA',
+    [32m+[39m           id: 2,
+    [32m+[39m           nombre: 'Renta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: null,
+    [32m+[39m         precio: 15000,
+    [32m+[39m         precio_periodo: 'mensual',
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       },
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 1001,
+    [32m+[39m         id_tipo_accion: 1,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: false,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Propiedad 1001',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'COMPRAVENTA',
+    [32m+[39m           id: 1,
+    [32m+[39m           nombre: 'Compra-venta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: 841,
+    [32m+[39m         precio: 2000000,
+    [32m+[39m         precio_periodo: null,
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       },
+    [32m+[39m       {
+    [32m+[39m         amenidades_propiedades: [],
+    [32m+[39m         area: null,
+    [32m+[39m         area_construida: null,
+    [32m+[39m         banios: null,
+    [32m+[39m         caracteristicas: null,
+    [32m+[39m         ciudad_nombre: null,
+    [32m+[39m         colonia: null,
+    [32m+[39m         descripcion: null,
+    [32m+[39m         descripcion_estado: null,
+    [32m+[39m         descripcion_inversion: null,
+    [32m+[39m         development_verticals: null,
+    [32m+[39m         dimension_terreno: null,
+    [32m+[39m         estacionamientos: null,
+    [32m+[39m         estado_nombre: null,
+    [32m+[39m         fecha_entrega: null,
+    [32m+[39m         fecha_inicio: null,
+    [32m+[39m         habitaciones: null,
+    [32m+[39m         id: 802,
+    [32m+[39m         id_tipo_accion: 1,
+    [32m+[39m         imagenes_propiedades: [],
+    [32m+[39m         is_unit: true,
+    [32m+[39m         latitud: null,
+    [32m+[39m         longitud: null,
+    [32m+[39m         medios_banios: null,
+    [32m+[39m         moneda: 'MXN',
+    [32m+[39m         nivel_piso: null,
+    [32m+[39m         nombre: 'Propiedad 802',
+    [32m+[39m         numero_pisos: null,
+    [32m+[39m         operacion_publicada: {
+    [32m+[39m           codigo: 'COMPRAVENTA',
+    [32m+[39m           id: 1,
+    [32m+[39m           nombre: 'Compra-venta'
+    [32m+[39m         },
+    [32m+[39m         parent_id: 801,
+    [32m+[39m         precio: 2000000,
+    [32m+[39m         precio_periodo: null,
+    [32m+[39m         show_prices: true,
+    [32m+[39m         status: 'activo',
+    [32m+[39m         taxonomy_entries: null,
+    [32m+[39m         tipo: 'Casa'
+    [32m+[39m       }
+    [32m+[39m     ],
+    [32m+[39m     pagination: {
+    [32m+[39m       limit: 50,
+    [32m+[39m       offset: 0,
+    [32m+[39m       total: 15
+    [32m+[39m     },
+    [32m+[39m     success: true
+    [31m-[39m     error: 'Error al obtener propiedades'
+    [39m    },
+    [32m+[39m   status: 200
+    [31m-[39m   status: 500
+    [39m  }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    status: 500
+    cuerpo:
+      error: 'Error al obtener propiedades'
+  actual:
+    status: 200
+    cuerpo:
+      success: true
+      data:
+        0:
+          id: 19
+          nombre: 'Local en renta'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 15000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 2
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: true
+          parent_id: ~
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 2
+            nombre: 'Renta'
+            codigo: 'RENTA'
+          precio_periodo: 'mensual'
+        1:
+          id: 1001
+          nombre: 'Propiedad 1001'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 2000000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 1
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: false
+          parent_id: 841
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 1
+            nombre: 'Compra-venta'
+            codigo: 'COMPRAVENTA'
+          precio_periodo: ~
+        2:
+          id: 802
+          nombre: 'Propiedad 802'
+          tipo: 'Casa'
+          descripcion: ~
+          descripcion_estado: ~
+          descripcion_inversion: ~
+          caracteristicas: ~
+          precio: 2000000
+          moneda: 'MXN'
+          show_prices: true
+          id_tipo_accion: 1
+          status: 'activo'
+          area: ~
+          area_construida: ~
+          dimension_terreno: ~
+          habitaciones: ~
+          banios: ~
+          medios_banios: ~
+          estacionamientos: ~
+          numero_pisos: ~
+          nivel_piso: ~
+          colonia: ~
+          ciudad_nombre: ~
+          estado_nombre: ~
+          latitud: ~
+          longitud: ~
+          is_unit: true
+          parent_id: 801
+          development_verticals: ~
+          taxonomy_entries: ~
+          fecha_inicio: ~
+          fecha_entrega: ~
+          imagenes_propiedades:
+          amenidades_propiedades:
+          operacion_publicada:
+            id: 1
+            nombre: 'Compra-venta'
+            codigo: 'COMPRAVENTA'
+          precio_periodo: ~
+      pagination:
+        limit: 50
+        offset: 0
+        total: 15
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<copia de 024b6fe>/scripts/test-unidades-de-desarrollos-borrados.mjs:358:10)
+    async Test.run (node:internal/test_runner/test:1069:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
+  ...
+1..14
+# tests 14
 # suites 0
-# pass 0
-# fail 10
+# pass 1
+# fail 13
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 679.344167
+# duration_ms 1051.563

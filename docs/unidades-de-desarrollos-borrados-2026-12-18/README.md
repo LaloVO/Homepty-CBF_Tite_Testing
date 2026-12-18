@@ -20,7 +20,7 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
 
 | Archivo | Cambio |
 | --- | --- |
-| `lib/property-publication.ts` | `desarrollosPublicados(cliente, ids)`: cuáles de esos desarrollos pasan la política, preguntado a la base (`id in (…)`, `status = activo` y el gate). `filtroDeDesarrolloPublicado(cliente, usuarios)`: el `.or()` de un listado del inventario, `parent_id.is.null,parent_id.in.(<desarrollos publicados>)`, o sólo `parent_id.is.null` si no hay ninguno; lee primero los desarrollos de las unidades publicadas del inventario. Las dos lecturas van por páginas hasta su conteo, con orden estable (`todasLasFilas`): PostgREST corta cada respuesta en su `max-rows`. |
+| `lib/property-publication.ts` | `desarrollosPublicados(cliente, ids)`: cuáles de esos desarrollos pasan la política, preguntado a la base (`id in (…)`, `status = activo` y el gate). `filtroDeDesarrolloPublicado(cliente, usuarios)`: el `.or()` de un listado del inventario, `parent_id.is.null,parent_id.in.(<desarrollos publicados>)`, o sólo `parent_id.is.null` si no hay ninguno; lee primero los desarrollos de las unidades publicadas del inventario. Las dos lecturas van por páginas hasta su conteo, con orden estable (`todasLasFilas`): PostgREST corta cada respuesta en su `max-rows`. Sin conteo siguen hasta una página vacía, y a las 100 páginas (100 mil filas) se rinden con un error en vez de colgar la petición. |
 | `app/api/cbf/properties/route.ts` | La consulta lleva ese filtro, junto a los demás: el conteo (`total`) y la paginación son los de lo publicado. Si la base no responde, 500 «Error al obtener propiedades», como cuando falla la lista. |
 | `app/api/cbf/properties/[id]/route.ts` | Una unidad sin su desarrollo publicado responde el mismo 404 `{"error":"Propiedad no encontrada"}` que una no publicada o una que no existe; si la base no responde por el desarrollo, 500 «Error al obtener la propiedad». |
 | `app/api/cbf/posts/route.ts` | El embebido de la propiedad pide `parent_id`; la unidad de un desarrollo no publicado no viaja con su post (`property: null`, como una no publicada); el post sigue. Si la base no responde por los desarrollos, 500 «Error al obtener posts». La propiedad de un post ahora trae `parent_id`, una columna pública que `/properties` ya entrega y que CBF-Sites ya tipa (`CBFProperty.parent_id`). |
@@ -58,18 +58,18 @@ Suite al borrar un desarrollo y las 13 unidades de Ruth en la base las arregla o
   sí hizo falta `fetchCache = 'force-no-store'`.
 - No hay sitemap ni robots en el repo.
 
-## Verificación (cabeza de código acbb476)
+## Verificación (cabeza de código bb8aec8)
 
 | Qué | Resultado |
 | --- | --- |
-| `pnpm test:site-runtime` | 115 de 115 (105 de la base + 10 nuevas); 0 omitidas. |
-| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba y su PostgREST falso) | 0 de 10, las 10 por aserción (`prueba-sin-arreglo-024b6fe.tap`). |
-| Mutaciones (`mutar.mjs`, `resultado.json`) | 22 de 22 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), las lecturas previas sin páginas (C05) o la de los desarrollos siempre desde la primera (C18), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado en los posts (C12) y en la lista (C15), posts sin la regla (C10) o sin pedir `parent_id` (C11), el desarrollo sin el estado (C13) o sin el gate (C14), el filtro vacío nulo (C16) o abierto (C17), la lectura de las unidades sin el inventario (C19), sin orden (C20) o la de los desarrollos sin orden (C21), y el grid sólo por `is_unit` (C22). |
-| `npx tsc --noEmit` | exit 0. |
-| `pnpm lint` | exit 1, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos que en 024b6fe; ninguno de los que se tocaron o agregaron. |
+| `pnpm test:site-runtime` | 119 de 119 (105 de la base + 14 nuevas); 0 omitidas. |
+| La prueba nueva sin el arreglo (copia de `git archive` de 024b6fe con la prueba y su PostgREST falso) | 13 de 14 fallan, las 13 por aserción (`prueba-sin-arreglo-024b6fe.tap`). Pasa la 13 («una fila con desarrollo publicado sale aunque su is_unit diga false»): cuida que la regla no oculte de más, y sin la regla nada se oculta. |
+| Mutaciones (`mutar.mjs`, `resultado.json`) | 26 de 26 mueren por aserción (ERR_ASSERTION en el TAP), cada archivo restaurado e idéntico: la regla sólo por id (C01) o sólo en la lista (C06), invertida en la lista (C02) y por id (C07), sin ninguna unidad (C03), aplicada en memoria después de paginar (C04), las lecturas previas sin páginas (C05) o la de los desarrollos siempre desde la primera (C18), otro estado para la oculta (C08), un fallo tomado como ausencia (C09) o ignorado en los posts (C12) y en la lista (C15), posts sin la regla (C10) o sin pedir `parent_id` (C11), el desarrollo sin el estado (C13) o sin el gate (C14), el filtro vacío nulo (C16) o abierto (C17), la lectura de las unidades sin el inventario (C19), sin orden (C20) o la de los desarrollos sin orden (C21), el grid sólo por `is_unit` (C22), y las de la segunda revisión: sin conteo, sólo la primera página (C23); un error a media paginación como fin de las filas (C24); la lectura de las unidades exigiendo `is_unit` (C25); y sin el tope de páginas (C26). |
+| `npx tsc --noEmit` | exit 0 en bb8aec8. |
+| `pnpm lint` | exit 1 en bb8aec8, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos que en 024b6fe; ninguno de los que se tocaron o agregaron. |
 | `pnpm test:supabase-keys` | exit 0: sin llaves de Supabase en los archivos versionados. |
-| `next build` | Con Turbopack (el de `pnpm build`) falla aquí al resolver la fuente de Google de `SitesLanding.tsx` («next/font/google queries have exactly one entry»), igual en 024b6fe: no lo toca este cambio. Con `next build --webpack`, exit 0. |
-| `next start` contra un Supabase falso local (`e2e-local.sh`, `supabase-local.mjs`) | El build de webpack servido con `next start` y pedido con `curl` y una llave de prueba; el Supabase falso sirve el PostgREST falso sobre una instantánea de producción leída en sólo lectura (339 filas: el inventario de Ruth, los desarrollos de sus unidades y controles; sólo id, estado, origen, aprobación, `is_unit`, `parent_id`, `created_at`, operación y si es de Ruth) y lo mínimo para que la llave pase. Ronda 1, la base responde: la lista en dos páginas de 100 da `total` 153 y 153 distintas, ninguna de las 13; las 13 dan 404 «Propiedad no encontrada» por id; 745, 816, 817, 742 y 814, 200; `parent_id=841` y `=1293`, 0; `=742`, 7; `=814`, 4; los posts llevan 745 y 742 y el de 842 va con `property: null`. Ronda 2, la misma instancia con la lectura de los desarrollos fallando: la lista, 745 y 842 por id y los posts dan 500; 742 y 814 (sin desarrollo) siguen 200 (`e2e-local-acbb476.txt`). |
+| `next build` | Con Turbopack (el de `pnpm build`), exit 0 en bb8aec8 a las 16:02 (lo construye `e2e-local.sh`). A las 15:07 (acbb476) y a las 15:10 (024b6fe) había fallado igual en las dos al resolver la fuente de Google de `SitesLanding.tsx` («next/font/google queries have exactly one entry»), un archivo que este cambio no toca; la segunda revisión lo vio construir a las 15:20 en las dos, con una respuesta distinta de Google Fonts (causa probable). Una falla así en Vercel no viene de este cambio y se reintenta. Con `next build --webpack`, exit 0 en acbb476. |
+| `next start` contra un Supabase falso local (`e2e-local.sh`, `supabase-local.mjs`) | `e2e-local.sh` construye él mismo una copia de `git archive HEAD` con la URL del Supabase local (queda escrita en el build), la sirve con `next start` y la pide con `curl` y una llave de prueba; el Supabase falso sirve el PostgREST falso sobre una instantánea de producción leída en sólo lectura (339 filas: el inventario de Ruth, los desarrollos de sus unidades y controles; sólo id, estado, origen, aprobación, `is_unit`, `parent_id`, `created_at`, operación y si es de Ruth) y lo mínimo para que la llave pase. Ronda 1, la base responde: la lista en dos páginas de 100 da `total` 153 y 153 distintas, ninguna de las 13; las 13 dan 404 «Propiedad no encontrada» por id; 745, 816, 817, 742 y 814, 200; `parent_id=841` y `=1293`, 0; `=742`, 7; `=814`, 4; los posts llevan 745 y 742 y el de 842 va con `property: null`. Ronda 2, la misma instancia con la lectura de los desarrollos fallando: la lista, 745 y 842 por id y los posts dan 500; 742 y 814 (sin desarrollo) siguen 200. Igual con webpack en acbb476 (`e2e-local-acbb476.txt`) y con Turbopack en bb8aec8 (`e2e-local-bb8aec8.txt`). |
 | Las rutas reales sobre la instantánea (`contra-produccion.mjs`) | Con el PostgREST falso, sin `next start`. Con 024b6fe: la lista da 166 con las 13 y cada una 200 por id; `parent_id=841` y `=1293` dan 2 (`contra-produccion-sin-arreglo-024b6fe.json`). Con el arreglo: 153, ninguna de las 13, cada una 404; 841 y 1293 dan 0; 742 y 814 siguen en 7 y 4 (`contra-produccion-con-arreglo.json`). |
 | CBF de producción con la llave del sitio #9 (sólo lectura) | `/api/cbf/properties/842` 404 `{"error":"Propiedad no encontrada"}` (842 no es de su inventario): el mismo cuerpo que ahora da una unidad oculta. Su inventario no tiene publicadas (total 0), así que no sirve de control positivo. |
 
@@ -96,6 +96,19 @@ por id igual al de una no publicada y al de una que no existe; los posts; el 500
 | 5 el grid reconocía las unidades por `is_unit` | `.is("parent_id", null)` en `getPropertiesByUser`, con su prueba; C22. |
 | 6 la evidencia exageraba una verificación y no anotaba el pendiente | Este README separa lo que corrió contra el PostgREST falso de lo que corrió contra la base; el pendiente, en la lista viva. |
 
+## Segunda revisión (2026-12-18, `revision/REVIEW-2.md`): CAMBIOS REQUERIDOS, todos atendidos en bb8aec8
+
+Los 6 hallazgos de la primera quedaron cerrados. Los nuevos, todos menores:
+
+| Hallazgo | Qué se hizo |
+| --- | --- |
+| 1 sin conteo, `todasLasFilas` se quedaba con la primera página | Sigue hasta una página vacía; prueba con `max-rows` 3 y sin conteo; C23. El tope de 100 páginas evita que eso cuelgue la petición si la base no avanzara; su prueba y C26. |
+| 2 un error a media paginación sin caso | Prueba con la segunda página fallando en cada una de las dos lecturas; C24. |
+| 3 la regla de `parent_id` sólo se probaba al ocultar | Una cuenta con un desarrollo publicado y una fila con `is_unit = false` que cuelga de él: sale en la lista y por id; C25. |
+| 4 el README daba por fallido el build con Turbopack | Corrido otra vez (arriba): construye, y la corrida con `next start` va sobre él. |
+| 5 `e2e-local.sh` no decía cómo construir la copia | La construye él mismo. |
+| 6 la comprobación de producción aceptaba un total menor | Corregida en la lista viva. |
+
 ## Lo que no se pudo comprobar aquí
 
 - Una vista previa de Vercel con este código: el encargo prohíbe empujar, y además las vistas previas de CBF no construyen sin las
@@ -109,6 +122,8 @@ por id igual al de una no publicada y al de una que no existe; los posts; el 500
 - [x] Línea base: `test:site-runtime` 105 de 105, `tsc` exit 0, `lint` 36 problemas.
 - [x] Arreglo y prueba (6b4f9ef); el falso a `scripts/postgrest-falso.mjs`, mutaciones y la instantánea (5310239, 3f39ac9); README (1e0255e).
 - [x] Revisión independiente: CAMBIOS REQUERIDOS (`revision/REVIEW.md`); atendida en acbb476.
+- [x] Segunda revisión: CAMBIOS REQUERIDOS (`revision/REVIEW-2.md`); atendida en bb8aec8.
 - [ ] Producción (`master` en Vercel), con la autorización del owner (agente principal). Al desplegar: `GET /api/cbf/properties?limit=100`
-      (y `offset=100`) con la llave de `ruth-flores` debe dar `total` 153 sin ninguna de las 13 (menos si la Suite ya las marcó `eliminado`),
-      y `/api/cbf/properties/842`, 404.
+      (y `offset=100`) con la llave de `ruth-flores` debe dar sus publicadas menos las 13 (153 el 2026-12-18; si la Suite ya las marcó
+      `eliminado` el total es el mismo, porque ya no cuentan; sólo cambia si Ruth publica o retira otras), ninguna de las 13, y
+      `/api/cbf/properties/842`, 404.
