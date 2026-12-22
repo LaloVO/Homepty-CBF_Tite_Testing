@@ -1,0 +1,60 @@
+base: 51 pruebas pasan sin mutar (HEAD 929b05c)
+muere  E1 el envío manda el formulario crudo, sin normalizar → 2 prueba(s): «el envío manda a site_intake_submit exactamente el p_intake que lee la función, y ésta lo acepta con cada dato en su columna» y más
+muere  E2 la visión mínima baja a 19 caracteres → 1 prueba(s): «422 en vision con visión de 19 caracteres, sin tocar la base (la función respondería «vision»)»
+muere  E3 el nombre comercial mínimo baja a 1 → 1 prueba(s): «422 en business.company_name con nombre comercial de 1 carácter, sin tocar la base (la función respondería «company_name»)»
+muere  E4 las longitudes se cuentan en unidades UTF-16, no en caracteres como Postgres → 1 prueba(s): «422 en vision con visión de 10 emojis (20 unidades UTF-16, 10 caracteres), sin tocar la base (la función respondería «vision»)»
+muere  E5 los colores aceptan cualquier texto → 1 prueba(s): «422 en brand.colors con un color que no es #RRGGBB, sin tocar la base (la función respondería «colors»)»
+muere  E6 los enlaces aceptan http:// → 1 prueba(s): «422 en brand.reference_urls con un enlace http://, sin tocar la base (la función respondería «reference_urls»)»
+muere  E7 sin tope de 12 colores → 1 prueba(s): «422 en brand.colors con 13 colores, sin tocar la base (la función respondería «colors»)»
+muere  E8 un error del formulario es un 400 sin campos → 13 prueba(s): «422 en business.company_name con nombre comercial de 1 carácter, sin tocar la base (la función respondería «company_name»)» y más
+muere  E9 el formulario se revisa después de preguntar a la base → 12 prueba(s): «422 en business.company_name con nombre comercial de 1 carácter, sin tocar la base (la función respondería «company_name»)» y más
+muere  E10 no se revisa que el logo sea de la orden del enlace → 1 prueba(s): «el logo o una referencia de OTRA orden se rechazan con el enlace de ésta, antes de guardar, aunque el archivo exista»
+muere  E11 no se revisa que las referencias sean de la orden del enlace → 1 prueba(s): «el logo o una referencia de OTRA orden se rechazan con el enlace de ésta, antes de guardar, aunque el archivo exista»
+muere  E12 no se comprueba que los archivos existan en el bucket → 2 prueba(s): «el envío manda a site_intake_submit exactamente el p_intake que lee la función, y ésta lo acepta con cada dato en su columna» y más
+muere  E13 sin la función en la base es «no disponible» (no «no válido») → 3 prueba(s): «antes de la migración (la función no existe) el envío es «enlace no válido» y con la base caída, 503: nunca un 500» y más
+muere  E14 cualquier falla de la base es «no válido» (pide otro enlace por un problema nuestro) → 2 prueba(s): «antes de la migración (la función no existe) el envío es «enlace no válido» y con la base caída, 503: nunca un 500» y más
+muere  E15 el usado de la función se vuelve un error de campo → 1 prueba(s): «si el enlace se usa entre abrirlo y enviarlo (otra pestaña), lo que responde la función manda: 409»
+muere  E16 un error de campo de la función es un 503 → 1 prueba(s): «un error de campo que sólo detecta la función vuelve al campo del formulario (no un 500)»
+muere  E17 el token va a los registros → 1 prueba(s): «en los registros de todas estas pruebas no quedó ningún token ni dato personal»
+muere  S1 la orden de la firma sale del cuerpo y no del enlace → 1 prueba(s): «la firma es de un archivo nuevo dentro de <orden del enlace>/, con nombre seguro y en la forma que acepta site_intake_submit»
+muere  S2 el nombre del archivo no se limpia → 2 prueba(s): «la firma es de un archivo nuevo dentro de <orden del enlace>/, con nombre seguro y en la forma que acepta site_intake_submit» y más
+muere  S3 sin revisar el tipo → 1 prueba(s): «un tipo o un tamaño que el bucket no admite se rechaza sin tocar la base (415 y 413)»
+muere  S4 sin revisar el tamaño → 1 prueba(s): «un tipo o un tamaño que el bucket no admite se rechaza sin tocar la base (415 y 413)»
+muere  S5 sin tope de archivos por orden → 1 prueba(s): «con 100 archivos en la carpeta de la orden ya no se firma (429), y sin poder contarlos tampoco (503)»
+muere  S6 sin poder contarlos, se firma igual → 1 prueba(s): «con 100 archivos en la carpeta de la orden ya no se firma (429), y sin poder contarlos tampoco (503)»
+muere  S7 se firma antes de abrir el enlace → 2 prueba(s): «la firma es de un archivo nuevo dentro de <orden del enlace>/, con nombre seguro y en la forma que acepta site_intake_submit» y más
+muere  P1 un enlace con datos de la orden cuenta como válido aunque la base diga que no → 1 prueba(s): «/personaliza con el enlace usado, vencido o con la base caída: su estado, sin datos de la orden ni de la cuenta»
+muere  P2 las referencias de la orden llegan sin filtrar → 1 prueba(s): «/personaliza con un enlace válido pinta el formulario prellenado con la cuenta y las referencias de la orden»
+muere  P3 el catálogo del selector se recorta a 12 → 1 prueba(s): «/personaliza con un enlace válido pinta el formulario prellenado con la cuenta y las referencias de la orden»
+muere  P4 la página manda su URL con el token a otros sitios → 1 prueba(s): «/personaliza no se indexa y no manda su URL (con el token) a otros sitios»
+muere  P5 la página se indexa → 1 prueba(s): «/personaliza no se indexa y no manda su URL (con el token) a otros sitios»
+muere  P6 Vercel Analytics recibe el ?t= → 1 prueba(s): «Vercel Analytics recibe /personaliza sin su ?t=; las demás páginas conservan su query»
+muere  P7 la raíz mide con el Analytics de Vercel directo → 1 prueba(s): «Vercel Analytics recibe /personaliza sin su ?t=; las demás páginas conservan su query»
+muere  P8 con la base caída no se ofrece reintentar → 1 prueba(s): «/personaliza con el enlace usado, vencido o con la base caída: su estado, sin datos de la orden ni de la cuenta»
+muere  P9 el plan Asesor no marca el tipo de proyecto → 1 prueba(s): «/personaliza con un enlace válido pinta el formulario prellenado con la cuenta y las referencias de la orden»
+muere  L1 la promo vuelve, vigente → 2 prueba(s): «el landing ya no tiene la promo de noviembre ni el setup: ni en lo que se lee ni en sus clases» y más
+muere  L2 la promo vuelve vencida (no se pinta, pero vuelve al código) → 1 prueba(s): «en el código del landing no queda la promo ni una lectura del setup, y sus componentes ya no existen»
+muere  L3 el setup vuelve al texto → 3 prueba(s): «el landing ya no tiene la promo de noviembre ni el setup: ni en lo que se lee ni en sus clases» y más
+muere  L4 PricingSection vuelve (lee site_setup_offers) → 2 prueba(s): «en el código del landing no queda la promo ni una lectura del setup, y sus componentes ya no existen» y más
+muere  L5 el precio cambia a $999 → 3 prueba(s): «la entrada (hero) dice «Desde $899 al mes, con tu sitio incluido» y el plan Agencia a $1,798 al mes» y más
+muere  L6 la entrada pierde «con tu sitio incluido» → 1 prueba(s): «la entrada (hero) dice «Desde $899 al mes, con tu sitio incluido» y el plan Agencia a $1,798 al mes»
+muere  L7 conversión pierde el precio → 1 prueba(s): «la sección de conversión repite el precio con el sitio incluido y el de Agencia»
+muere  L8 el «Crear mi appweb» del menú vuelve a la portada de la Suite → 1 prueba(s): «cada «Crear mi appweb» (menú, menú móvil, entrada y conversión) lleva a Mi sitio de la Suite»
+muere  L9 el de conversión vuelve a la portada de la Suite → 1 prueba(s): «cada «Crear mi appweb» (menú, menú móvil, entrada y conversión) lleva a Mi sitio de la Suite»
+muere  L10 el sitio de un cliente hereda los metadatos de Homepty Sites → 1 prueba(s): «el sitio de un cliente en su dominio lleva su propio título y descripción, nunca los de Homepty Sites»
+muere  L11 la raíz vuelve a «Create Next App» → 1 prueba(s): «la raíz ya no pone «Create Next App» a todas las páginas y declara el idioma español»
+muere  L12 la raíz vuelve a inglés → 1 prueba(s): «la raíz ya no pone «Create Next App» a todas las páginas y declara el idioma español»
+muere  L13 el landing pierde el destino de «Planes» → 1 prueba(s): «/plantillas: el menú dice «Crear mi appweb» (no «Contratar sitio») y «Planes» lleva al precio del landing»
+muere  L14 el menú de /plantillas vuelve a «Contratar sitio» → 1 prueba(s): «/plantillas: el menú dice «Crear mi appweb» (no «Contratar sitio») y «Planes» lleva al precio del landing»
+muere  F1 el embebido del intake vuelve a ir sin la llave (PGRST201 con las dos relaciones) → 2 prueba(s): «el factory lee el intake de la orden (sin el PGRST201 de las dos llaves) con un enlace firmado a cada archivo de ESA orden» y más
+muere  F2 se firman archivos de cualquier orden → 1 prueba(s): «el factory lee el intake de la orden (sin el PGRST201 de las dos llaves) con un enlace firmado a cada archivo de ESA orden»
+muere  F3 sin poder firmar, el factory recibe el intake sin sus archivos → 1 prueba(s): «un intake sin archivos del formulario (el de antes, con URLs) no firma nada; sin poder firmar los que sí trae, 503»
+muere  F4 el factory no recibe los enlaces firmados → 2 prueba(s): «el factory lee el intake de la orden (sin el PGRST201 de las dos llaves) con un enlace firmado a cada archivo de ESA orden» y más
+muere  C1 el flujo deja de correr pnpm test:personaliza → 1 prueba(s): «el flujo de CI corre pnpm test:personaliza después de instalar, y el script lleva estas pruebas»
+contrato sin mutar: 26 de 26 (rc 0)
+muere  K1 CBF acepta una visión de 19 que la función rechaza → «CBF y la función coinciden»
+muere  K2 CBF rechaza los colores en minúsculas que la función acepta → «CBF y la función coinciden»
+muere  K3 CBF manda la visión con otra clave → «site_intake_submit»
+el árbol quedó como estaba (git status limpio en app, lib, scripts y .github)
+
+todos los mutantes mueren por aserción

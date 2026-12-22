@@ -101,7 +101,7 @@ const app = lanzar(`${RAIZ}node_modules/.bin/next`, ["dev", "-p", "3225"], {
   NEXT_PUBLIC_SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: "llave-falsa-e2e", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "publicable-falsa-e2e",
   NEXT_TELEMETRY_DISABLED: "1",
 });
-const chrome = lanzar(CHROME, ["--headless=new", "--remote-debugging-port=9333", "--user-data-dir=/tmp/chrome-hpy224", "--no-first-run",
+lanzar(CHROME, ["--headless=new", "--remote-debugging-port=9333", "--user-data-dir=/tmp/chrome-hpy224", "--no-first-run",
   "--no-default-browser-check", "--disable-extensions", "--window-size=1280,900", "about:blank"]);
 
 const resultados = [];
