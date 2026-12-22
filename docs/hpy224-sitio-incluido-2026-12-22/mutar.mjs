@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+/**
+ * HPY-224 · Cada prueba importante de `pnpm test:personaliza` falla si se quita la conducta que protege (owner, entradas 118 y 119:
+ * «pruebas que fallan si la lógica cambia»). Cada mutante cambia el código de la rama, corre las pruebas y deja el archivo como estaba
+ * (lo vuelve a escribir con su contenido de HEAD; un archivo que el mutante crea se borra). Un mutante «muere» si alguna prueba falla
+ * por aserción; «vive» si todas pasan. La línea dice qué prueba lo mató.
+ *
+ * Uso (en el worktree, sin cambios sin commit en lo que muta): node docs/hpy224-sitio-incluido-2026-12-22/mutar.mjs [id …]
+ * Con PG_PRUEBA_URL (un Postgres local) y MIGRACION (la ruta de la migración de la Suite) corre también los mutantes del contrato.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+const raiz = new URL("../../", import.meta.url);
+const leer = (archivo) => readFileSync(new URL(archivo, raiz), "utf8");
+const escribir = (archivo, texto) => writeFileSync(new URL(archivo, raiz), texto);
+const deHead = (archivo) => execFileSync("git", ["show", `HEAD:${archivo}`], { cwd: raiz, encoding: "utf8" });
+const PRUEBAS = ["--test", "scripts/test-personaliza.mjs", "scripts/test-landing-precio.mjs"];
+
+/** Cada edición: [archivo, texto que tiene que estar exactamente una vez, por qué se cambia] o [archivo, null, contenido nuevo]. */
+const MUTANTES = [
+  // ── /api/personaliza ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ["E1", "el envío manda el formulario crudo, sin normalizar", [["app/api/personaliza/route.ts", "enviarFormulario(token, leido.intake)", "enviarFormulario(token, datos.intake as never)"]]],
+  ["E2", "la visión mínima baja a 19 caracteres", [["lib/personaliza.ts", "obligatorio(20, 6000, MENSAJES.vision)", "obligatorio(19, 6000, MENSAJES.vision)"]]],
+  ["E3", "el nombre comercial mínimo baja a 1", [["lib/personaliza.ts", "obligatorio(2, 200, MENSAJES.company_name)", "obligatorio(1, 200, MENSAJES.company_name)"]]],
+  ["E4", "las longitudes se cuentan en unidades UTF-16, no en caracteres como Postgres", [["lib/personaliza.ts", "const largo = (texto: string) => [...texto].length;", "const largo = (texto: string) => texto.length;"]]],
+  ["E5", "los colores aceptan cualquier texto", [["lib/personaliza.ts", '.regex(/^#[0-9A-Fa-f]{6}$/, { error: MENSAJES.colors })', '.regex(/./, { error: MENSAJES.colors })']]],
+  ["E6", "los enlaces aceptan http://", [["lib/personaliza.ts", 'u.startsWith("https://")', 'u.startsWith("http")']]],
+  ["E7", "sin tope de 12 colores", [["lib/personaliza.ts", ".max(MAX_COLORES, { error: MENSAJES.colors })", ".max(1000, { error: MENSAJES.colors })"]]],
+  ["E8", "un error del formulario es un 400 sin campos", [["app/api/personaliza/route.ts", "if (!leido.ok) return deCampos(leido.errores);", "if (!leido.ok) return NextResponse.json({ ok: false }, { status: 400 });"]]],
+  ["E9", "el formulario se revisa después de preguntar a la base", [["app/api/personaliza/route.ts", "  const leido = leerFormulario(datos.intake);\n  if (!leido.ok) return deCampos(leido.errores);\n\n  const enlace = await abrirEnlace(token);\n  if (!enlace.ok) return respuestaDelEnlace(enlace.estado);\n", "  const enlace = await abrirEnlace(token);\n  if (!enlace.ok) return respuestaDelEnlace(enlace.estado);\n  const leido = leerFormulario(datos.intake);\n  if (!leido.ok) return deCampos(leido.errores);\n"]]],
+  ["E10", "no se revisa que el logo sea de la orden del enlace", [["app/api/personaliza/route.ts", "if (logo_path && !esRutaDeLaOrden(logo_path, enlace.orderId))", "if (false && logo_path && !esRutaDeLaOrden(logo_path, enlace.orderId))"]]],
+  ["E11", "no se revisa que las referencias sean de la orden del enlace", [["app/api/personaliza/route.ts", "if (reference_paths.some((ruta) => !esRutaDeLaOrden(ruta, enlace.orderId)))", "if (false)"]]],
+  ["E12", "no se comprueba que los archivos existan en el bucket", [["app/api/personaliza/route.ts", "if (rutas.length > 0) {", "if (false) {"]]],
+  ["E13", "sin la función en la base es «no disponible» (no «no válido»)", [["lib/personaliza-server.ts", 'return code && FUNCION_AUSENTE.has(code) ? "invalid" : "unavailable";', 'return "unavailable";']]],
+  ["E14", "cualquier falla de la base es «no válido» (pide otro enlace por un problema nuestro)", [["lib/personaliza-server.ts", 'return code && FUNCION_AUSENTE.has(code) ? "invalid" : "unavailable";', 'return "invalid";']]],
+  ["E15", "el usado de la función se vuelve un error de campo", [["lib/personaliza-server.ts", "    if (r.ok === false && esEstadoDelEnlace(r.error)) return { ok: false, estado: r.error };\n    const deCampo", "    const deCampo"]]],
+  ["E16", "un error de campo de la función es un 503", [["lib/personaliza-server.ts", "if (deCampo) return { ok: false, campo: deCampo.campo, mensaje: deCampo.mensaje };", ""]]],
+  ["E17", "el token va a los registros", [["lib/personaliza-server.ts", "    if (error) return { ok: false, estado: estadoDeLaFalla(\"site_intake_open\", error.code) };", "    if (error) { console.error(\"token\", token); return { ok: false, estado: estadoDeLaFalla(\"site_intake_open\", error.code) }; }"]]],
+  // ── /api/personaliza/subidas ─────────────────────────────────────────────────────────────────────────────────────────────────
+  ["S1", "la orden de la firma sale del cuerpo y no del enlace", [["app/api/personaliza/subidas/route.ts", "firmarSubida(enlace.orderId, pedido.nombre)", "firmarSubida(typeof datos.order_id === \"string\" ? datos.order_id : enlace.orderId, pedido.nombre)"]]],
+  ["S2", "el nombre del archivo no se limpia", [["lib/personaliza.ts", "return `${orderId}/${uuid}-${nombreSeguro(nombre)}`;", "return `${orderId}/${uuid}-${nombre}`;"]]],
+  ["S3", "sin revisar el tipo", [["lib/personaliza.ts", '  if (!tipo) return { ok: false, status: 415, error: "Sube una imagen (PNG, JPG, WebP, SVG o GIF) o un PDF." };\n', ""]]],
+  ["S4", "sin revisar el tamaño", [["lib/personaliza.ts", '  if (bytes > MAX_BYTES_POR_ARCHIVO) return { ok: false, status: 413, error: "Cada archivo puede pesar hasta 10 MB." };\n', ""]]],
+  ["S5", "sin tope de archivos por orden", [["lib/personaliza-server.ts", "if (existentes.length >= MAX_ARCHIVOS_POR_ORDEN) {", "if (false) {"]]],
+  ["S6", "sin poder contarlos, se firma igual", [["lib/personaliza-server.ts", "    if (errorAlContar || !Array.isArray(existentes)) {\n      console.error(\"[CBF/personaliza] No se pudieron contar los archivos de la orden\");\n      return { ok: false, status: 503, error: SIN_FIRMA };\n    }\n    if (existentes.length >= MAX_ARCHIVOS_POR_ORDEN) {", "    if ((existentes ?? []).length >= MAX_ARCHIVOS_POR_ORDEN) {"]]],
+  ["S7", "se firma antes de abrir el enlace", [["app/api/personaliza/subidas/route.ts", "  const enlace = await abrirEnlace(token);\n  if (!enlace.ok) return respuestaDelEnlace(enlace.estado);\n\n  const firma = await firmarSubida(enlace.orderId, pedido.nombre);", "  const firma = await firmarSubida(\"3f1d2c4b-5a69-4e7d-8c1b-2a3e4f5d6c7b\", pedido.nombre);\n  const enlace = await abrirEnlace(token);\n  if (!enlace.ok) return respuestaDelEnlace(enlace.estado);"]]],
+  // ── /personaliza ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ["P1", "un enlace con datos de la orden cuenta como válido aunque la base diga que no", [["lib/personaliza-server.ts", "if (r.ok === true && typeof r.order_id === \"string\" && UUID.test(r.order_id)) {", "if (r.ok !== undefined && typeof r.order_id === \"string\" && UUID.test(r.order_id)) {"]]],
+  ["P2", "las referencias de la orden llegan sin filtrar", [["lib/personaliza.ts", "? [...new Set(prellenado.visual_reference_slugs.filter((s): s is string => typeof s === \"string\" && /^[a-z0-9][a-z0-9-]{0,80}$/.test(s)))]", "? (prellenado.visual_reference_slugs as string[])"]]],
+  ["P3", "el catálogo del selector se recorta a 12", [["app/personaliza/page.tsx", "return [...extra, ...visibles].map(", "return [...extra, ...visibles].slice(0, 12).map("]]],
+  ["P4", "la página manda su URL con el token a otros sitios", [["app/personaliza/page.tsx", '  referrer: "no-referrer",\n', ""]]],
+  ["P5", "la página se indexa", [["app/personaliza/page.tsx", "  robots: { index: false, follow: false },\n", ""]]],
+  ["P6", "Vercel Analytics recibe el ?t=", [["lib/analitica.ts", '      u.search = "";\n      u.hash = "";\n', ""]]],
+  ["P7", "la raíz mide con el Analytics de Vercel directo", [["app/layout.tsx", "<Analitica />", "<Analytics />"]]],
+  ["P8", "con la base caída no se ofrece reintentar", [["app/personaliza/page.tsx", 'const reintentar = estado === "unavailable" && token;', "const reintentar = false;"]]],
+  ["P9", "el plan Asesor no marca el tipo de proyecto", [["lib/personaliza.ts", 'planId === "asesor" ? "independent" : ""', '""']]],
+  // ── Landing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ["L1", "la promo vuelve, vigente", [
+    ["app/components/homepty/redesign/PromoOffer.tsx", null, 'export default function PromoOffer() {\n  return (\n    <div className="promo-offer">\n      <p className="promo-from">{"De $1,699 a $849"}</p>\n      <p className="promo-terms">{"50% de descuento y el primer mes gratis"}</p>\n    </div>\n  );\n}\n'],
+    ["app/components/homepty/redesign/HeroSection.tsx", "import PlanPrice from \"./PlanPrice\";", "import PlanPrice from \"./PlanPrice\";\nimport PromoOffer from \"./PromoOffer\";"],
+    ["app/components/homepty/redesign/HeroSection.tsx", "          <PlanPrice />", "          <PromoOffer />\n          <PlanPrice />"],
+  ]],
+  ["L2", "la promo vuelve vencida (no se pinta, pero vuelve al código)", [
+    ["app/components/homepty/redesign/PromoOffer.tsx", null, 'const FIN = Date.parse("2026-11-18T00:00:00-06:00");\nexport default function PromoOffer() {\n  if (Date.now() >= FIN) return null;\n  return <div className="promo-offer">{"Buen Fin"}</div>;\n}\n'],
+    ["app/components/homepty/redesign/HeroSection.tsx", "import PlanPrice from \"./PlanPrice\";", "import PlanPrice from \"./PlanPrice\";\nimport PromoOffer from \"./PromoOffer\";"],
+    ["app/components/homepty/redesign/HeroSection.tsx", "          <PlanPrice />", "          <PromoOffer />\n          <PlanPrice />"],
+  ]],
+  ["L3", "el setup vuelve al texto", [["app/components/homepty/redesign/PlanPrice.tsx", '<small>{"Sin pagos aparte por tu sitio"}</small>', '<small>{"Setup único de $1,699"}</small>']]],
+  ["L4", "PricingSection vuelve (lee site_setup_offers)", [["app/components/homepty/PricingSection.tsx", null, 'import { supabase } from "@/lib/supabase";\nexport default async function PricingSection() {\n  await supabase.from("site_setup_offers").select("plan_id");\n  return null;\n}\n']]],
+  ["L5", "el precio cambia a $999", [["app/components/homepty/redesign/PlanPrice.tsx", 'export const PRECIO_ASESOR = "$899";', 'export const PRECIO_ASESOR = "$999";']]],
+  ["L6", "la entrada pierde «con tu sitio incluido»", [["app/components/homepty/redesign/PlanPrice.tsx", '<span className="price-terms">{"con tu sitio incluido"}</span>', '<span className="price-terms">{"más tu sitio"}</span>']]],
+  ["L7", "conversión pierde el precio", [["app/components/homepty/redesign/ConversionSection.tsx", "          <p className=\"cta-price\">\n            <strong>{`Desde ${PRECIO_ASESOR} al mes, con tu sitio incluido.`}</strong>\n            {` Plan Agencia: ${PRECIO_AGENCIA} al mes.`}\n          </p>\n", ""]]],
+  ["L8", "el «Crear mi appweb» del menú vuelve a la portada de la Suite", [["app/components/homepty/redesign/SitesLanding.tsx", '<a className="nav-cta" href={CREAR_APPWEB_URL}>', '<a className="nav-cta" href="https://app.homepty.com/">']]],
+  ["L9", "el de conversión vuelve a la portada de la Suite", [["app/components/homepty/redesign/ConversionSection.tsx", '<a href={CREAR_APPWEB_URL} className="btn-primary">', '<a href="https://app.homepty.com/" className="btn-primary">']]],
+  ["L10", "el sitio de un cliente hereda los metadatos de Homepty Sites", [["app/page.tsx", "  if (HOMEPTY_MAIN_DOMAINS.includes(domain) || domain === '') return LANDING_METADATA;\n  const site", "  return LANDING_METADATA;\n  const site"]]],
+  ["L11", "la raíz vuelve a «Create Next App»", [["app/layout.tsx", "export default function RootLayout({", 'export const metadata = { title: "Create Next App", description: "Generated by create next app" };\n\nexport default function RootLayout({']]],
+  ["L12", "la raíz vuelve a inglés", [["app/layout.tsx", '<html lang="es">', '<html lang="en">']]],
+  ["L13", "el landing pierde el destino de «Planes»", [["app/components/homepty/redesign/PlanPrice.tsx", '<div className="price-offer" id="precio">', '<div className="price-offer">']]],
+  ["L14", "el menú de /plantillas vuelve a «Contratar sitio»", [["app/components/homepty/Header.tsx", '<a href="https://app.homepty.com/my-site">Crear mi appweb</a>', '<a href="https://app.homepty.com/my-site">Contratar sitio</a>']]],
+  // ── CI ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ["C1", "el flujo deja de correr pnpm test:personaliza", [[".github/workflows/test-site-runtime.yml", "      - name: pnpm test:personaliza\n        run: pnpm test:personaliza\n", ""]]],
+];
+
+/** Mutantes del esquema contra el SQL real: el contrato (contrato-pg.mjs) tiene que ver la diferencia. */
+const MUTANTES_DEL_CONTRATO = [
+  ["K1", "CBF acepta una visión de 19 que la función rechaza", [["lib/personaliza.ts", "obligatorio(20, 6000, MENSAJES.vision)", "obligatorio(19, 6000, MENSAJES.vision)"]]],
+  ["K2", "CBF rechaza los colores en minúsculas que la función acepta", [["lib/personaliza.ts", '.regex(/^#[0-9A-Fa-f]{6}$/, { error: MENSAJES.colors })', '.regex(/^#[0-9A-F]{6}$/, { error: MENSAJES.colors })']]],
+  ["K3", "CBF manda la visión con otra clave", [["lib/personaliza.ts", "    vision: e.vision,\n", "    vision_brief: e.vision,\n    vision: e.vision,\n"], ["lib/personaliza.ts", "    vision: obligatorio(20, 6000, MENSAJES.vision),\n", "    vision_brief: obligatorio(20, 6000, MENSAJES.vision),\n"]]],
+];
+
+function aplicar(ediciones) {
+  const tocados = new Map();
+  for (const [archivo, buscar, reemplazo] of ediciones) {
+    if (!tocados.has(archivo)) tocados.set(archivo, existsSync(new URL(archivo, raiz)) ? deHead(archivo) : null);
+    if (buscar === null) {
+      escribir(archivo, reemplazo);
+      continue;
+    }
+    const actual = leer(archivo);
+    const veces = actual.split(buscar).length - 1;
+    if (veces !== 1) throw new Error(`${archivo}: «${buscar.slice(0, 60)}» aparece ${veces} veces`);
+    escribir(archivo, actual.replace(buscar, () => reemplazo));
+  }
+  return () => {
+    for (const [archivo, original] of tocados) {
+      if (original === null) rmSync(new URL(archivo, raiz));
+      else escribir(archivo, original);
+    }
+  };
+}
+
+function correr(args, env = {}) {
+  const r = spawnSync(process.execPath, args, { cwd: raiz, encoding: "utf8", env: { ...process.env, ...env } });
+  const salida = `${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, "");
+  return { rc: r.status, salida };
+}
+
+const pedidos = new Set(process.argv.slice(2));
+const lineas = [];
+const sucio = execFileSync("git", ["status", "--porcelain", "--", "app", "lib", "scripts", ".github"], { cwd: raiz, encoding: "utf8" }).trim();
+if (sucio) throw new Error(`Hay cambios sin commit en lo que se muta:\n${sucio}`);
+
+const base = correr(PRUEBAS);
+if (base.rc !== 0) throw new Error(`Las pruebas no pasan sin mutar:\n${base.salida.slice(-2000)}`);
+lineas.push(`base: ${/ℹ pass (\d+)/.exec(base.salida)?.[1]} pruebas pasan sin mutar (HEAD ${execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: raiz, encoding: "utf8" }).trim()})`);
+
+for (const [id, que, ediciones] of MUTANTES) {
+  if (pedidos.size && !pedidos.has(id)) continue;
+  const deshacer = aplicar(ediciones);
+  try {
+    const { rc, salida } = correr(PRUEBAS);
+    const caidas = [...salida.matchAll(/^✖ (.+?) \(\d+(?:\.\d+)?m?s\)$/gm)].map((m) => m[1]).filter((n, i, a) => a.indexOf(n) === i && !/failing tests/.test(n));
+    const porAsercion = /AssertionError|ERR_ASSERTION/.test(salida);
+    lineas.push(`${rc !== 0 ? (porAsercion ? "muere" : "MUERE SIN ASERCIÓN") : "VIVE"}  ${id} ${que}${caidas.length ? ` → ${caidas.length} prueba(s): «${caidas[0]}»${caidas.length > 1 ? " y más" : ""}` : ""}`);
+  } finally {
+    deshacer();
+  }
+}
+
+const pg = process.env.PG_PRUEBA_URL;
+const migracion = process.env.MIGRACION;
+if (pg && migracion) {
+  const contrato = ["docs/hpy224-sitio-incluido-2026-12-22/contrato-pg.mjs", migracion];
+  const sinMutar = correr(contrato);
+  lineas.push(`contrato sin mutar: ${/(\d+ de \d+) casos/.exec(sinMutar.salida)?.[1] ?? sinMutar.salida.slice(-300)} (rc ${sinMutar.rc})`);
+  for (const [id, que, ediciones] of MUTANTES_DEL_CONTRATO) {
+    if (pedidos.size && !pedidos.has(id)) continue;
+    const deshacer = aplicar(ediciones);
+    try {
+      const { rc, salida } = correr(contrato);
+      const falla = /^FALLA (.+?):/m.exec(salida)?.[1];
+      lineas.push(`${rc !== 0 ? "muere" : "VIVE"}  ${id} ${que}${falla ? ` → «${falla}»` : ""}`);
+    } finally {
+      deshacer();
+    }
+  }
+}
+
+const limpio = execFileSync("git", ["status", "--porcelain", "--", "app", "lib", "scripts", ".github"], { cwd: raiz, encoding: "utf8" }).trim();
+lineas.push(limpio ? `ATENCIÓN: quedaron cambios: ${limpio}` : "el árbol quedó como estaba (git status limpio en app, lib, scripts y .github)");
+console.log(lineas.join("\n"));
+const vivos = lineas.filter((l) => /^VIVE|^MUERE SIN/.test(l)).length;
+console.log(`\n${vivos === 0 ? "todos los mutantes mueren por aserción" : `${vivos} mutante(s) sin matar por aserción`}`);
+process.exitCode = vivos ? 1 : 0;
