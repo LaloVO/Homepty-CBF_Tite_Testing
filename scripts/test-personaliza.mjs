@@ -86,6 +86,7 @@ const abierto = (extra = {}) => ({ ok: true, order_id: ORDEN, plan_id: "asesor",
  * todavía no está (PGRST202 en cada rpc; o sólo en las funciones de la lista). `envio(p_intake)`: lo que responde `site_intake_submit`
  * (por omisión, el oráculo del SQL; una `Response`, tal cual). `permisos`: los permisos de subida que cada orden ya gastó (en otra pestaña,
  * otra instancia de CBF u otro enlace de la orden). `existentes`: los objetos del bucket. `fallaFirma`: el bucket no firma la subida.
+ * `fallaRevision`: el bucket no responde al preguntar si un objeto existe (HEAD 500).
  */
 /** Por omisión, `site_intake_submit` responde lo que respondería el SQL (el oráculo de abajo) para la orden del enlace. */
 const comoResponde = (p_intake) => {
@@ -105,7 +106,7 @@ function comoPermite(enlace, usados) {
   return { ok: true, order_id: enlace.order_id, remaining: 100 - n - 1 };
 }
 
-function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], permisos = {}, fallaFirma = false } = {}) {
+function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], permisos = {}, fallaFirma = false, fallaRevision = false } = {}) {
   const llamadas = [];
   const usados = new Map(Object.entries(permisos));
   const fetch = async (url, init = {}) => {
@@ -137,6 +138,7 @@ function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, exis
     if (metodo === "HEAD" && u.pathname.startsWith("/storage/v1/object/site-intake-assets/")) {
       const objeto = decodeURIComponent(u.pathname.slice("/storage/v1/object/site-intake-assets/".length));
       llamadas.push({ que: "existe", objeto });
+      if (fallaRevision) return new Response(null, { status: 500 });
       return new Response(null, { status: existentes.includes(objeto) ? 200 : 404 });
     }
     llamadas.push({ que: "otra", metodo, ruta: u.pathname });
@@ -415,6 +417,17 @@ test("un archivo que el navegador no alcanzó a subir no se guarda como referenc
   const cuerpo = await respuesta.json();
   assert.match(cuerpo.fields["brand.reference_paths"], /manual_de_marca\.pdf no se subió/);
   assert.ok(!api.llamadas.some((l) => l.que === "site_intake_submit"));
+});
+
+test("si el bucket no responde al revisar los archivos, el envío es 503 y no se guarda (nunca un archivo que quizá no existe)", async () => {
+  // La revisión (hallazgo 8): volver «fallar abierto» esta rama dejaba las pruebas en verde y se guardaría la referencia a un archivo que
+  // el navegador quizá no alcanzó a subir; el factory no podría firmarlo después.
+  const api = base({ enlaces: ENLACES, existentes: [LOGO, REFERENCIA], fallaRevision: true });
+  const respuesta = await pedir(api.enviar, { token: TOKEN, intake: intakeDe() });
+  assert.equal(respuesta.status, 503);
+  assert.deepEqual(await respuesta.json(), { ok: false, error: personaliza.SIN_RESPUESTA_DE_LA_BASE.archivos });
+  assert.ok(api.llamadas.some((l) => l.que === "existe"), "sí se le preguntó al bucket");
+  assert.ok(!api.llamadas.some((l) => l.que === "site_intake_submit"), "no se guarda");
 });
 
 test("el enlace usado, vencido o inexistente al enviar: 409, 410 y 404 con el estado en `link`", async () => {

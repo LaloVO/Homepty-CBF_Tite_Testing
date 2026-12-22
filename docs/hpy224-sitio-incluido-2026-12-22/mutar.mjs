@@ -38,6 +38,9 @@ const MUTANTES = [
   ["E14", "cualquier falla de la base es «no válido» (pide otro enlace por un problema nuestro)", [["lib/personaliza-server.ts", 'return code && FUNCION_AUSENTE.has(code) ? "invalid" : "unavailable";', 'return "invalid";']]],
   ["E15", "el usado de la función se vuelve un error de campo", [["lib/personaliza-server.ts", "    if (r.ok === false && esEstadoDelEnlace(r.error)) return { ok: false, estado: r.error };\n    const deCampo", "    const deCampo"]]],
   ["E16", "un error de campo de la función es un 503", [["lib/personaliza-server.ts", "if (deCampo) return { ok: false, campo: deCampo.campo, mensaje: deCampo.mensaje };", ""]]],
+  // Hallazgo 8 de la revisión: sin poder revisar los archivos en el bucket, el envío no se guarda.
+  ["V1", "sin poder revisar los archivos, el envío se guarda igual (falla abierto)", [["lib/personaliza-server.ts", "    return { ok: false, status: 503, error: SIN_RESPUESTA_DE_LA_BASE.archivos };", "    return { ok: true };"]]],
+  ["V2", "la ruta trata la falla del bucket como un archivo que falta (422 en lugar de 503)", [["app/api/personaliza/route.ts", "    if (!archivos.ok && archivos.status === 503) return NextResponse.json({ ok: false, error: archivos.error }, { status: 503 });\n", ""]]],
   ["E17", "el token va a los registros", [["lib/personaliza-server.ts", "    if (error) return { ok: false, estado: estadoDeLaFalla(\"site_intake_open\", error.code) };", "    if (error) { console.error(\"token\", token); return { ok: false, estado: estadoDeLaFalla(\"site_intake_open\", error.code) }; }"]]],
   // Hallazgo 4 de la revisión: con el formulario ya abierto, un 503 no manda a pedir un enlace nuevo (se pierde lo escrito).
   ["Q1", "un 503 al enviar vuelve a decir «No pudimos abrir tu formulario… pide un enlace nuevo»", [["app/api/personaliza/route.ts", 'const error = estado === "unavailable" ? SIN_RESPUESTA_DE_LA_BASE.envio : `${titulo}. ${texto}`;', "const error = `${titulo}. ${texto}`;"]]],
