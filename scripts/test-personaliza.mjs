@@ -480,6 +480,26 @@ test("/personaliza con el enlace usado, vencido o con la base caída: su estado,
   }
 });
 
+test("con la cuenta de la orden en eliminación la base responde invalid: la página, el permiso y el envío, como un enlace que no existe", async () => {
+  // HPY-216: el enlace de una cuenta en eliminación no abre, no muestra su contacto, no sube y no recibe el formulario (Suite 36432d3c; el
+  // SQL real, en contrato-pg.mjs). Aunque la respuesta trajera datos de la orden, CBF no los usa.
+  const TOKEN_DE_CUENTA_ELIMINADA = "E".repeat(43);
+  const enlaces = { ...ENLACES, [TOKEN_DE_CUENTA_ELIMINADA]: { ok: false, error: "invalid", order_id: ORDEN, prefill: PRELLENADO } };
+  const p = pagina({ enlaces });
+  const html = await p.abrir(TOKEN_DE_CUENTA_ELIMINADA);
+  assert.match(html, /Este enlace no es válido/);
+  for (const dato of DATOS_PERSONALES) assert.ok(!html.includes(dato), `no pinta «${dato}»`);
+  assert.equal(p.formularios.length, 0);
+  const api = base({ enlaces, existentes: [LOGO, REFERENCIA] });
+  const subida = await pedir(api.subidas, { token: TOKEN_DE_CUENTA_ELIMINADA, ...ARCHIVO });
+  assert.equal(subida.status, 404);
+  assert.equal((await subida.json()).link, "invalid");
+  const envio = await pedir(api.enviar, { token: TOKEN_DE_CUENTA_ELIMINADA, intake: intakeDe() });
+  assert.equal(envio.status, 404);
+  assert.equal((await envio.json()).link, "invalid");
+  assert.ok(!api.llamadas.some((l) => ["firma", "existe", "site_intake_submit"].includes(l.que)), "ni firma, ni revisa archivos, ni guarda");
+});
+
 test("/personaliza con un enlace válido pinta el formulario prellenado con la cuenta y las referencias de la orden", async () => {
   const p = pagina({ enlaces: ENLACES });
   await p.abrir(TOKEN);

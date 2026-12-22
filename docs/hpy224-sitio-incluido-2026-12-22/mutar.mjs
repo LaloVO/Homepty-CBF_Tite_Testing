@@ -136,6 +136,14 @@ const MUTANTES_DEL_CONTRATO = [
   ["K1", "CBF acepta una visión de 19 que la función rechaza", [["lib/personaliza.ts", "obligatorio(20, 6000, MENSAJES.vision)", "obligatorio(19, 6000, MENSAJES.vision)"]]],
   ["K2", "CBF rechaza los colores en minúsculas que la función acepta", [["lib/personaliza.ts", '.regex(/^#[0-9A-Fa-f]{6}$/, { error: MENSAJES.colors })', '.regex(/^#[0-9A-F]{6}$/, { error: MENSAJES.colors })']]],
   ["K3", "CBF manda la visión con otra clave", [["lib/personaliza.ts", "    vision: e.vision,\n", "    vision_brief: e.vision,\n    vision: e.vision,\n"], ["lib/personaliza.ts", "    vision: obligatorio(20, 6000, MENSAJES.vision),\n", "    vision_brief: obligatorio(20, 6000, MENSAJES.vision),\n"]]],
+  // Hallazgos 1, 3 y 5 contra el SQL real (la ruta de subidas y lib/personaliza-server.ts corren sobre el Postgres local).
+  ["K4", "CBF firma sin pedir el permiso (revisa el enlace con site_intake_open)", [
+    ["app/api/personaliza/subidas/route.ts", 'import { firmarSubida, permitirSubida } from "@/lib/personaliza-server";', 'import { abrirEnlace, firmarSubida } from "@/lib/personaliza-server";'],
+    ["app/api/personaliza/subidas/route.ts", "const permiso = await permitirSubida(token);", "const permiso = await abrirEnlace(token);"],
+  ]],
+  ["K5", "CBF pide el permiso con otro nombre de argumento", [["lib/personaliza-server.ts", 'supabase.rpc("site_intake_permitir_subida", { p_token: token })', 'supabase.rpc("site_intake_permitir_subida", { p_link: token })']]],
+  ["K6", "CBF no traduce el limit de la base a 429", [["lib/personaliza-server.ts", '    if (r.ok === false && r.error === "limit") return { ok: false, tope: true };\n', ""]]],
+  ["K7", "CBF deja pasar U+0000", [["lib/personaliza.ts", '[...texto].every((c) => c !== "\\u0000" && !(c.length === 1', '[...texto].every((c) => !(c.length === 1']]],
 ];
 
 function aplicar(ediciones) {

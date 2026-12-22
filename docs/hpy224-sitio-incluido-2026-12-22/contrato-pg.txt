@@ -1,3 +1,4 @@
+migración: 20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql (sha256 560eb061962d665f65271d973c42cbca4c2211a0bcc14110bf40591708799961)
 ok   site_intake_open: el prellenado tiene la forma que lee datosIniciales de CBF
 ok   site_intake_open: inválido, usado, vencido y orden no pagada son los estados que CBF muestra
 ok   site_intake_submit: el p_intake de CBF se guarda en cada columna, la orden queda ready_for_factory y se avisa al ARM
@@ -24,5 +25,14 @@ ok   CBF y la función coinciden: 31 archivos
 ok   CBF y la función coinciden: archivo fuera de la orden
 ok   CBF y la función coinciden: logo fuera de la orden
 ok   CBF y la función coinciden: archivo con ..
+ok   U+0000 y medio emoji: CBF los marca en su campo y la función ni los puede recibir (22P05 y 22P02); un emoji completo sí
+ok   site_intake_permitir_subida: del 1 al 100 ok con su orden, y el 101 es limit aunque no se haya subido nada
+ok   la ruta de subidas de CBF sobre el SQL real: 100 × 201 en la carpeta de la orden y el 101, 429 con su mensaje, sin firma
+ok   site_intake_permitir_subida: otro enlace de la misma orden comparte el tope
+ok   site_intake_permitir_subida: dos pedidos a la vez con un solo permiso libre: uno ok y el otro limit (el candado de la orden)
+ok   site_intake_permitir_subida: inválido, usado, vencido, no pagada o ya enviada son los estados de CBF, sin gastar permisos
+ok   antes de la sección 14 (la función no existe, 42883), CBF responde «no válido» y no firma
+ok   con la cuenta de la orden en eliminación: abrir, pedir permiso y enviar responden invalid, sin datos ni efectos; restaurada, el mismo enlace sirve
+ok   la sección 14 registra su tabla en el estatuto de borrado (papelera_reglas): su mes y nada más
 
-26 de 26 casos coinciden con el SQL real de 20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql
+35 de 35 casos coinciden con el SQL real de 20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql (sha256 560eb061…)
