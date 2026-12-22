@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasInternalCredential } from "@/lib/internal-auth";
 import { BUCKET_DEL_FORMULARIO, esRutaDeLaOrden } from "@/lib/personaliza";
+import { cuentaDelSitioEliminada } from "@/lib/site-owner";
 import { supabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,17 @@ export async function GET(
 
   if (error) return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
   if (!order) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });
+  // HPY-216 (lo que alguien borró deja de usarse): la orden de una cuenta en eliminación responde como una que no existe, antes de decir
+  // nada más de ella: ni su intake (contacto, visión, marca) ni enlaces a los archivos privados de su formulario. La Suite ya cierra su
+  // enlace del formulario, y su sitio tampoco se sirve. Si la base no lo puede decir, no se entrega (falla cerrado, como sitioDeCuentaViva).
+  let eliminada: boolean;
+  try {
+    eliminada = await cuentaDelSitioEliminada(order.purchaser_user_id);
+  } catch (errorDeLaCuenta) {
+    console.error("[CBF/factory] No se pudo saber si la cuenta de la orden está en eliminación:", (errorDeLaCuenta as Error).message);
+    return NextResponse.json({ ok: false, error: "account_status_unavailable" }, { status: 503 });
+  }
+  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });
   if (!["paid", "comped"].includes(order.payment_status)) {
     return NextResponse.json({ ok: false, error: "order_not_paid" }, { status: 409 });
   }

@@ -89,6 +89,14 @@ const MUTANTES = [
   ["F2", "se firman archivos de cualquier orden", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "...referencias.filter((ruta): ruta is string => esRutaDeLaOrden(ruta, order.id))", "...referencias.filter((ruta): ruta is string => typeof ruta === \"string\" && !ruta.startsWith(\"https://\"))"]]],
   ["F3", "sin poder firmar, el factory recibe el intake sin sus archivos", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "if (errorAlFirmar || archivos.some((a) => !porRuta.has(a.path))) {", "if (false) {"]]],
   ["F4", "el factory no recibe los enlaces firmados", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "    intake_files,\n", ""]]],
+  // Hallazgo 2 de la revisión: la orden de una cuenta en eliminación (HPY-216) no entrega su intake ni firma sus archivos.
+  ["F5", "el factory no revisa si la cuenta está en eliminación", [["app/api/internal/site-orders/[orderId]/factory/route.ts", '  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n', ""]]],
+  ["F6", "sin saber si la cuenta está en eliminación, el factory entrega igual (falla abierto)", [["app/api/internal/site-orders/[orderId]/factory/route.ts", '    return NextResponse.json({ ok: false, error: "account_status_unavailable" }, { status: 503 });\n', "    eliminada = false;\n"]]],
+  ["F7", "se pregunta por el sujeto del sitio y no por quien contrató el plan", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "cuentaDelSitioEliminada(order.purchaser_user_id)", "cuentaDelSitioEliminada(order.subject_id)"]]],
+  ["F8", "la cuenta se revisa después del pago y del estado (una orden de una cuenta en eliminación dice que existe)", [
+    ["app/api/internal/site-orders/[orderId]/factory/route.ts", '  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n', ""],
+    ["app/api/internal/site-orders/[orderId]/factory/route.ts", '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n', '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n'],
+  ]],
   // ── CI ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ["C1", "el flujo deja de correr pnpm test:personaliza", [[".github/workflows/test-site-runtime.yml", "      - name: pnpm test:personaliza\n        run: pnpm test:personaliza\n", ""]]],
 ];

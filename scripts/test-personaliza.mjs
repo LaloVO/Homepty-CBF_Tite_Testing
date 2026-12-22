@@ -673,14 +673,17 @@ test("el flujo de CI corre pnpm test:personaliza después de instalar, y el scri
  * - En producción hay dos llaves entre site_orders y project_intakes (site_orders.project_intake_id y project_intakes.site_order_id) y
  *   PostgREST rechaza un embebido sin pista (PGRST201, comprobado en sólo lectura el 2026-12-22): la ruta daba 500 a toda orden.
  * - El formulario guarda el logo y los archivos como rutas del bucket privado, no como URL: sin un enlace firmado el factory no los abre.
- * El transporte de mentira responde como PostgREST con esas dos llaves.
+ * El transporte de mentira responde como PostgREST con esas dos llaves. `cuenta`: la de quien contrató el plan, `viva`, `eliminada` (en
+ * `cuentas_en_eliminacion`) o `sin_respuesta` (la base no contesta).
  */
-function factory({ intake, fallaFirma = false } = {}) {
+const QUIEN_CONTRATO = "6f1c0d3e-0000-4000-8000-0000000000a5";
+function factory({ intake, fallaFirma = false, cuenta = "viva", orden = {} } = {}) {
   const llamadas = [];
   const fila = {
-    id: ORDEN, purchaser_user_id: "6f1c0d3e-0000-4000-8000-0000000000a5", subject_type: "user", subject_id: "6f1c0d3e-0000-4000-8000-0000000000a5",
+    id: ORDEN, purchaser_user_id: QUIEN_CONTRATO, subject_type: "user", subject_id: QUIEN_CONTRATO,
     requested_organization_name: null, required_plan_id: "asesor", amount_mxn_cents: 0, currency: "mxn", visual_reference_slugs: ["frank-co"],
     payment_status: "paid", fulfillment_status: "ready_for_factory", factory_slug: null, created_at: "2026-12-22T18:00:00Z", site_setup_offers: null,
+    ...orden,
   };
   const client = createClient(PROYECTO, "llave-de-servicio-de-prueba", {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -695,6 +698,13 @@ function factory({ intake, fallaFirma = false } = {}) {
         const conIntake = { ...fila, project_intakes: intake };
         return (new Headers(init.headers).get("accept") ?? "").includes("vnd.pgrst.object") ? json(conIntake) : json([conIntake]);
       }
+      // `usuario_eliminado` de la Suite (HPY-216): la cuenta está en `cuentas_en_eliminacion` (desde su día 0, y después del 90).
+      if (u.pathname === "/rest/v1/rpc/usuario_eliminado") {
+        const { p_user } = JSON.parse(init.body);
+        llamadas.push({ que: "usuario_eliminado", p_user });
+        if (cuenta === "sin_respuesta") return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
+        return json(cuenta === "eliminada" && p_user === QUIEN_CONTRATO);
+      }
       if (u.pathname === "/storage/v1/object/sign/site-intake-assets") {
         const { paths, expiresIn } = JSON.parse(init.body);
         llamadas.push({ que: "firmar", paths, expiresIn });
@@ -705,11 +715,13 @@ function factory({ intake, fallaFirma = false } = {}) {
       return json({ message: "inesperado" }, 500);
     } },
   });
+  const supabaseDePrueba = { supabase: client, supabaseUrl: PROYECTO };
   const { GET } = loadModule("app/api/internal/site-orders/[orderId]/factory/route.ts", {
     "next/server": { NextResponse },
     "@/lib/internal-auth": { hasInternalCredential: (request) => request.headers.get("authorization") === "Bearer llave-del-factory" },
     "@/lib/personaliza": personaliza,
-    "@/lib/supabase": { supabase: client, supabaseUrl: PROYECTO },
+    "@/lib/site-owner": loadModule("lib/site-owner.ts", { "./supabase": supabaseDePrueba }),
+    "@/lib/supabase": supabaseDePrueba,
   });
   return {
     llamadas,
@@ -733,7 +745,7 @@ test("el factory lee el intake de la orden (sin el PGRST201 de las dos llaves) c
   const cuerpo = await respuesta.json();
   assert.match(f.llamadas[0].select, /project_intakes!site_orders_project_intake_fkey\(/, "el intake al que apunta la orden");
   assert.equal(cuerpo.intake.company_name, "Inmobiliaria Ruiz");
-  assert.deepEqual(f.llamadas[1], { que: "firmar", paths: [LOGO, REFERENCIA], expiresIn: 3600 }, "ni el enlace https ni la ruta de otra orden");
+  assert.deepEqual(f.llamadas.find((l) => l.que === "firmar"), { que: "firmar", paths: [LOGO, REFERENCIA], expiresIn: 3600 }, "ni el enlace https ni la ruta de otra orden");
   assert.deepEqual(cuerpo.intake_files, [
     { path: LOGO, kind: "logo", signed_url: `${PROYECTO}/storage/v1/object/sign/site-intake-assets/${LOGO}?token=descarga`, expires_in: 3600 },
     { path: REFERENCIA, kind: "reference", signed_url: `${PROYECTO}/storage/v1/object/sign/site-intake-assets/${REFERENCIA}?token=descarga`, expires_in: 3600 },
@@ -751,6 +763,31 @@ test("un intake sin archivos del formulario (el de antes, con URLs) no firma nad
   const r2 = await caida.leer();
   assert.equal(r2.status, 503, "sin sus archivos el factory no diseña a medias");
   assert.deepEqual(await r2.json(), { ok: false, error: "intake_files_unavailable" });
+});
+
+test("la orden de una cuenta en eliminación responde como una que no existe: 404 sin intake ni enlaces a sus archivos (HPY-216)", async () => {
+  // La sonda de la revisión (hallazgo 2): con la cuenta en eliminación la ruta respondía 200 con el intake y dos enlaces firmados.
+  // Una orden de organización: la cuenta que se pregunta es la de quien contrató el plan, no el sujeto del sitio.
+  const ORGANIZACION = "0a0b0c0d-0000-4000-8000-00000000f1a0";
+  for (const orden of [{}, { subject_type: "organization", subject_id: ORGANIZACION }, { payment_status: "canceled" }, { fulfillment_status: "awaiting_intake" }]) {
+    const f = factory({ intake: INTAKE_DEL_FORMULARIO, cuenta: "eliminada", orden });
+    const respuesta = await f.leer();
+    assert.equal(respuesta.status, 404, JSON.stringify(orden));
+    assert.deepEqual(await respuesta.json(), { ok: false, error: "order_not_found" }, "lo mismo que una orden que no existe, sin ningún dato de ella");
+    assert.ok(!f.llamadas.some((l) => l.que === "firmar"), "ningún enlace a los archivos privados de su formulario");
+    assert.deepEqual(f.llamadas.filter((l) => l.que === "usuario_eliminado"), [{ que: "usuario_eliminado", p_user: QUIEN_CONTRATO }]);
+  }
+  // Restaurada la cuenta (su fila de cuentas_en_eliminacion se borra), la misma orden vuelve a entregarse tal cual.
+  const restaurada = factory({ intake: INTAKE_DEL_FORMULARIO, cuenta: "viva" });
+  assert.equal((await restaurada.leer()).status, 200);
+});
+
+test("si la base no puede decir si la cuenta está en eliminación, 503 sin intake ni enlaces (falla cerrado)", async () => {
+  const f = factory({ intake: INTAKE_DEL_FORMULARIO, cuenta: "sin_respuesta" });
+  const respuesta = await f.leer();
+  assert.equal(respuesta.status, 503);
+  assert.deepEqual(await respuesta.json(), { ok: false, error: "account_status_unavailable" });
+  assert.ok(!f.llamadas.some((l) => l.que === "firmar"));
 });
 
 test("sin la llave del factory no se lee nada", async () => {
