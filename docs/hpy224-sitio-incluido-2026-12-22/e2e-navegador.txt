@@ -1,0 +1,10 @@
+ok  enlace inválido: «Este enlace no es válido» y «Pedir un enlace nuevo» → Mi sitio, sin formulario
+ok  paso 1: «Asesor independiente» marcado por el plan Asesor; todos los controles con nombre accesible
+ok  paso 2: «frank-co» de la orden ya elegida; se agrega «Raquel Meléndez» (2 elegidas)
+ok  paso 3: logo y PDF subidos directo a la URL firmada (PUT), color #1E40AF, enlace normalizado a https://
+ok  paso 4: nombre comercial, ubicación y servicios prellenados de la cuenta; equipo «2 a 5 personas»
+ok  paso 5: sin visión no avanza; el error se dice en el campo (aria-invalid) y el foco va ahí
+ok  paso 6: contacto prellenado; «Usar mi teléfono» llena el WhatsApp; disponibilidad para el meet
+ok  enviar: «¡Listo! Recibimos tu información…» y «Volver a Homepty» → Mi sitio
+ok  site_intake_submit recibió el p_intake de lo que se escribió (logo hpy224-logo.png, PDF hpy224-manual.pdf)
+ok  móvil 390 px: una columna, los seis pasos en una fila (con nombre accesible), sin desborde horizontal en los pasos 1 a 3

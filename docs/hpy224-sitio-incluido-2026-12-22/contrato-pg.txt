@@ -1,0 +1,28 @@
+ok   site_intake_open: el prellenado tiene la forma que lee datosIniciales de CBF
+ok   site_intake_open: inválido, usado, vencido y orden no pagada son los estados que CBF muestra
+ok   site_intake_submit: el p_intake de CBF se guarda en cada columna, la orden queda ready_for_factory y se avisa al ARM
+ok   site_intake_submit: con sólo nombre comercial y visión también se guarda
+ok   CBF y la función coinciden: nombre comercial de 1 carácter
+ok   CBF y la función coinciden: nombre comercial de 2 caracteres
+ok   CBF y la función coinciden: nombre comercial de 201
+ok   CBF y la función coinciden: visión de 19
+ok   CBF y la función coinciden: visión de exactamente 20
+ok   CBF y la función coinciden: visión de 10 emojis
+ok   CBF y la función coinciden: visión de 20 emojis
+ok   CBF y la función coinciden: visión de 6001
+ok   CBF y la función coinciden: color 'azul'
+ok   CBF y la función coinciden: color en minúsculas
+ok   CBF y la función coinciden: 12 colores
+ok   CBF y la función coinciden: 13 colores
+ok   CBF y la función coinciden: enlace http://
+ok   CBF y la función coinciden: enlace de 501
+ok   CBF y la función coinciden: 30 enlaces
+ok   CBF y la función coinciden: 31 enlaces
+ok   CBF y la función coinciden: slug con mayúsculas
+ok   CBF y la función coinciden: 31 slugs
+ok   CBF y la función coinciden: 31 archivos
+ok   CBF y la función coinciden: archivo fuera de la orden
+ok   CBF y la función coinciden: logo fuera de la orden
+ok   CBF y la función coinciden: archivo con ..
+
+26 de 26 casos coinciden con el SQL real de 20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql

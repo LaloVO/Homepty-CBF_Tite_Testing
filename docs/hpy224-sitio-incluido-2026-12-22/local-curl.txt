@@ -1,0 +1,53 @@
+# Verificación local con curl · build de producción (next build + next start, puerto 3224) en 0c9cf2c · 2026-12-22T17:59Z
+# Base: nxouqoyppkiqrhfzovny en sólo lectura, con las llaves vigentes del .env.local de CBF exportadas sólo en la terminal (las de Env-Homepty-CBF.yaml son las heredadas, apagadas el 2026-11-13: 401 «Legacy API keys are disabled»). La migración 20261222160000 todavía no está aplicada.
+GET / → 200
+<title>Homepty Sites | Tu appweb inmobiliaria, incluida en tu plan</title>
+<meta name="description" content="Tu sitio inmobiliario con tu marca, conectado a tu inventario, mapa, seguimiento e IA de Homepty. Desde $899 al mes, con tu sitio incluido."/>
+<html lang="es">
+  sí  "Desde $899 al mes, con tu sitio incluido"
+  sí  "El plan Agencia, para equipos, es de $1,798 al mes"
+  sí  "Plan Agencia: $1,798 al mes."
+  sí  "Sin pagos aparte por tu sitio"
+  sin promo ni setup en el texto (Buen Fin, $849, 1,699, mitad de precio, descuento, primer mes gratis, noviembre, IVA incluido, setup, pago único, Solicita la tuya, Create Next App)
+  sin clases promo- en el HTML
+  «Crear mi appweb»: 4 enlaces → https://app.homepty.com/my-site
+GET /personaliza → 200
+<title>Personaliza tu sitio | Homepty Sites</title>
+<meta name="referrer" content="no-referrer"/> <meta name="robots" content="noindex, nofollow"/> 
+  estado: Este enlace no es válido Revisa que lo hayas abierto completo, tal como te llegó.
+  botones: Pedir un enlace nuevo → https://app.homepty.com/my-site
+  formulario pintado: no
+GET /personaliza?t=abc → 200
+<title>Personaliza tu sitio | Homepty Sites</title>
+<meta name="referrer" content="no-referrer"/> <meta name="robots" content="noindex, nofollow"/> 
+  estado: Este enlace no es válido Revisa que lo hayas abierto completo, tal como te llegó.
+  botones: Pedir un enlace nuevo → https://app.homepty.com/my-site
+  formulario pintado: no
+GET /personaliza?t=<token inventado de 43 caracteres> → 200
+<title>Personaliza tu sitio | Homepty Sites</title>
+<meta name="referrer" content="no-referrer"/> <meta name="robots" content="noindex, nofollow"/> 
+  estado: Este enlace no es válido Revisa que lo hayas abierto completo, tal como te llegó.
+  botones: Pedir un enlace nuevo → https://app.homepty.com/my-site
+  formulario pintado: no
+POST /api/personaliza (token inventado, formulario válido):
+{"ok":false,"link":"invalid","error":"Este enlace no es válido. Revisa que lo hayas abierto completo, tal como te llegó. Si sigue sin abrir, pide uno nuevo desde Mi sitio en Homepty."}  → 404
+POST /api/personaliza (token inventado, visión corta):
+{"ok":false,"error":"Cuéntanos tu visión con al menos 20 caracteres (y hasta 6,000).","fields":{"vision":"Cuéntanos tu visión con al menos 20 caracteres (y hasta 6,000)."}}  → 422
+POST /api/personaliza/subidas (token inventado, PNG de 1 KB):
+{"ok":false,"link":"invalid","error":"Este enlace no es válido. Revisa que lo hayas abierto completo, tal como te llegó. Si sigue sin abrir, pide uno nuevo desde Mi sitio en Homepty."}  → 404
+POST /api/personaliza/subidas (HTML):
+{"ok":false,"error":"Sube una imagen (PNG, JPG, WebP, SVG o GIF) o un PDF."}  → 415
+POST /api/personaliza/subidas (11 MB):
+{"ok":false,"error":"Cada archivo puede pesar hasta 10 MB."}  → 413
+GET /plantillas → 200
+<title>Referencias visuales | Homepty Sites</title>
+  «Crear mi appweb» → my-site en el menú: 1 · «Contratar sitio»: 0 · «Planes» → href="/#precio"
+GET / con Host: dominio-de-cliente-inexistente.mx → 200
+<title>Sitio no encontrado</title>
+  menciones de «Homepty Sites»: 0
+GET /api/internal/site-orders/<orden>/factory sin llave → 401
+--- registros del servidor que escribió CBF ---
+[CBF/personaliza] site_intake_open falló — code: PGRST202
+[CBF/personaliza] site_intake_open falló — code: PGRST202
+[CBF/personaliza] site_intake_open falló — code: PGRST202
+token inventado en el registro: 0 veces
