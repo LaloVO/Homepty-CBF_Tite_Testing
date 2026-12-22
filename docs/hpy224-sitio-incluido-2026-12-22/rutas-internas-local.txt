@@ -1,0 +1,36 @@
+# HPY-224 · las rutas internas de una orden en el build de producción (next start -p 3242) contra un Supabase falso en 127.0.0.1:54409
+
+## PATCH …/progress (CBF_FACTORY_STATUS_KEY)
+sin llave → 401 {"ok":false,"error":"unauthorized"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+orden que no existe → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+la base no responde al leer la orden → 500 {"ok":false,"error":"query_failed"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+cuenta viva, designing → ready_local → 200 {"ok":true,"status":"ready_local"} · escrituras: PATCH site_orders, POST site_order_events · lee user_sites: no · usuario_eliminado: la cuenta viva
+cuenta en eliminación, designing → ready_local → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta en eliminación
+cuenta sin respuesta → 503 {"ok":false,"error":"account_status_unavailable"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta sin respuesta
+
+## POST …/release-approval (CBF_PROVISION_KEY)
+sin llave → 401 {"ok":false,"error":"unauthorized"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+orden que no existe → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+la base no responde al leer la orden → 500 {"ok":false,"error":"query_failed"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+cuenta viva, ready_local → 200 {"ok":true,"status":"release_approved"} · escrituras: PATCH site_orders, POST site_order_events · lee user_sites: no · usuario_eliminado: la cuenta viva
+cuenta en eliminación, ready_local → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta en eliminación
+cuenta sin respuesta → 503 {"ok":false,"error":"account_status_unavailable"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta sin respuesta
+
+## POST …/provision (CBF_PROVISION_KEY)
+sin llave → 401 {"ok":false,"error":"unauthorized"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+orden que no existe → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+la base no responde al leer la orden → 500 {"ok":false,"error":"query_failed"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: no se pregunta
+cuenta viva, release_approved → 200 {"ok":true,"site_id":"51e51e00-0000-4000-8000-00000000a1a1","status":"active","cbf_api_key":"cbf_live_<43 caracteres>"} · escrituras: PATCH site_orders, POST site_order_events, POST user_sites, POST site_inventory_sources, PATCH site_orders, POST site_order_events · lee user_sites: no · usuario_eliminado: la cuenta viva
+cuenta en eliminación, release_approved → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta en eliminación
+cuenta en eliminación, provisioning con su sitio ya creado → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta en eliminación
+cuenta sin respuesta → 503 {"ok":false,"error":"account_status_unavailable"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta sin respuesta
+
+## GET …/factory (CBF_FACTORY_READ_KEY), el mismo criterio
+cuenta en eliminación, ready_for_factory → 404 {"ok":false,"error":"order_not_found"} · escrituras: ninguna · lee user_sites: no · usuario_eliminado: la cuenta en eliminación
+
+## Registros del servidor con «[CBF/» (sólo el código del error, sin la cuenta)
+[CBF/progress] No se pudo saber si la cuenta de la orden está en eliminación: usuario_eliminado: 57014
+[CBF/release-approval] No se pudo saber si la cuenta de la orden está en eliminación: usuario_eliminado: 57014
+[CBF/provision] No se pudo saber si la cuenta de la orden está en eliminación: usuario_eliminado: 57014
+
+todas las comprobaciones pasaron

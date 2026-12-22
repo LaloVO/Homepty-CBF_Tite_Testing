@@ -8,7 +8,8 @@ cabeza de `feat/hpy224-mercado-pago` (`propio`, 5ea7f36d, sha256 `560eb061962d66
 todavía no está aplicada y la aplica el agente de la Suite. Este encargo no toca la Suite ni escribe en la base.
 
 Cabeza de esta evidencia: los arreglos de la revisión independiente 1 (`hpy224-rev-cbf-1-2026-12-22.md`, REQUEST_CHANGES, 3 que deben
-arreglarse y 5 menores) van de e9bac23 a d45f435; ver «La revisión independiente 1» abajo.
+arreglarse y 5 menores) van de e9bac23 a d45f435; ver «La revisión independiente 1» abajo. Las rutas hermanas del factory (progress,
+release-approval y provision), que esa revisión dejó anotadas, van en a958e1e; ver «Las rutas hermanas del factory».
 
 ## Por qué
 
@@ -34,9 +35,11 @@ arreglarse y 5 menores) van de e9bac23 a d45f435; ver «La revisión independien
 | `app/personaliza/page.tsx`, `PersonalizaForm.tsx`, `Personaliza.module.css` (nuevos) | La página y el asistente de seis pasos. |
 | `app/api/personaliza/route.ts`, `app/api/personaliza/subidas/route.ts` (nuevos) | El envío y el permiso de subida. |
 | `app/api/internal/site-orders/[orderId]/factory/route.ts` | El intake se embebe por `site_orders_project_intake_fkey` y el factory recibe `intake_files` con un enlace firmado de cada archivo del formulario (ver «Lo que se encontró»); la orden de una cuenta en eliminación responde como una que no existe. |
+| `app/api/internal/site-orders/[orderId]/progress/route.ts`, `…/release-approval/route.ts`, `…/provision/route.ts` | Con el criterio y las respuestas del factory: la orden de una cuenta en eliminación responde 404 `order_not_found` (503 `account_status_unavailable` si la base no lo puede decir) y nada avanza, se aprueba ni se provisiona; una orden que no se pudo leer es 500 `query_failed`. provision embebe el intake por `site_orders_project_intake_fkey` (ver «Las rutas hermanas del factory»). |
 | `next.config.ts` | `Referrer-Policy: no-referrer` para `/personaliza`. |
 | `package.json`, `pnpm-lock.yaml`, `.github/workflows/test-site-runtime.yml` | `zod` 4.4.3 directo (ya venía con `@vercel/sdk`) y `jsdom` 29.1.1 para pruebas; `pnpm test:personaliza`, que el flujo corre después de `test:site-runtime`. |
 | `scripts/test-personaliza.mjs`, `scripts/test-personaliza-formulario.mjs`, `scripts/test-landing-precio.mjs`, `scripts/personaliza-falso.mjs` (nuevos) | Las pruebas (abajo) y la base de mentira que comparten. |
+| `scripts/test-site-owner-deleted.mjs` | En la clasificación de los lectores de `user_sites` (HPY-216), provision ya no crea el sitio de una cuenta en eliminación. |
 
 `Nom247Section.tsx` («Iniciar Setup») no se tocó: es el botón de la capa NOM-247, no un precio, y no se pinta en ninguna página. Los otros
 componentes viejos sin uso (`CTASection`, el `HeroSection` viejo y compañía) tampoco: no tienen setup ni la promo.
@@ -102,17 +105,22 @@ Los textos van recortados; uno vacío no se manda. Los arreglos siempre van (vac
   rutas del bucket privado, así que el factory recibe `intake_files` con un enlace firmado de una hora para cada uno (sólo los de esa orden;
   sin poder firmarlos, 503). El proceso que consume esta ruta tiene que leer `intake_files` para descargarlos. La orden de una cuenta en
   eliminación responde 404 `order_not_found` (503 si la base no lo puede decir): ni su intake ni sus archivos.
+- **Las rutas hermanas del factory no revisaban la cuenta, y provision daba 404 a toda orden.** Con la cuenta en eliminación, `PATCH …/progress`
+  guardaba el avance (200 y la orden `ready_local` con el manifiesto y el QA de su sitio) y `POST …/release-approval` aprobaba la publicación
+  (200, `release_approved`). `POST …/provision` embebía `project_intakes(company_name, vision_brief)` sin pista (el mismo PGRST201) y no leía
+  el error: respondía 404 a toda orden, también de una cuenta viva; con eso arreglado y sin la revisión, crea el sitio de una cuenta en
+  eliminación con una llave nueva o le entrega la del sitio que ya tiene (mutantes D1 y D5). Arreglado aquí (a958e1e).
 - **Las llaves de `~/Developer/Env-Homepty-CBF.yaml` están apagadas** (las heredadas: 401 «Legacy API keys are disabled», desde el
   2026-11-13). La verificación local usó las vigentes del `.env.local` de CBF, exportadas sólo en esa terminal y sin copiarlas a ningún archivo.
 
 ## Pruebas
 
-`pnpm test:personaliza`: **75 de 75**, sin `.env`, credenciales, base ni red (corren las rutas, la página, el formulario del navegador y
+`pnpm test:personaliza`: **85 de 85**, sin `.env`, credenciales, base ni red (corren las rutas, la página, el formulario del navegador y
 el landing reales con supabase-js real y un transporte falso). Están en el flujo `test-site-runtime.yml` después de `pnpm test:site-runtime`
-y pasaron en GitHub Actions sobre d45f435 (corrida 51156740961: `pnpm test:site-runtime` 120 de 120 y `pnpm test:personaliza` 75 de 75;
-`Llaves de Supabase fuera del código`, 51156740957).
+y pasaron en GitHub Actions sobre a958e1e (corrida 51171057360: `pnpm test:site-runtime` 120 de 120 y `pnpm test:personaliza` 85 de 85;
+`Llaves de Supabase fuera del código`, 51171057584) y antes sobre d45f435 (corrida 51156740961: 120 de 120 y 75 de 75).
 
-- `scripts/test-personaliza.mjs` (59): el envío manda exactamente el `p_intake` de arriba y un oráculo escrito a partir del SQL de la función
+- `scripts/test-personaliza.mjs` (69): el envío manda exactamente el `p_intake` de arriba y un oráculo escrito a partir del SQL de la función
   (no del esquema de CBF) lo acepta con cada dato en su columna; once formularios inválidos son un 422 del mismo campo sin tocar la base y el
   oráculo confirma que la función también los rechaza; U+0000 o medio emoji en ocho campos, 422 sin tocar la base, y un emoji completo se
   guarda; archivos de otra orden (aunque existan) o que no se subieron no se guardan, y con el bucket sin responder al revisarlos, 503 sin
@@ -121,8 +129,9 @@ y pasaron en GitHub Actions sobre d45f435 (corrida 51156740961: `pnpm test:site-
   100 firmas y 50 × 429; el 429 aunque esta instancia no haya firmado nada; sin la función, «no válido» sin caer a `site_intake_open`; sin
   respuesta, 503); la página sin datos fuera de un enlace válido (también con la cuenta en eliminación), prellenada con uno válido y con el
   catálogo completo; `noindex`, el `<meta>` y la cabecera `Referrer-Policy` (compilada con la función de Next); Analytics sin `?t=`; ningún
-  token ni dato personal en los registros; el flujo de CI; y el factory (el embebido sin PGRST201, los enlaces firmados de esa orden, la
-  cuenta en eliminación como orden inexistente, el 503 sin poder saberlo o sin poder firmar, y el 401).
+  token ni dato personal en los registros; el flujo de CI; el factory (el embebido sin PGRST201, los enlaces firmados de esa orden, la
+  cuenta en eliminación como orden inexistente, el 503 sin poder saberlo o sin poder firmar, y el 401); y sus rutas hermanas (progress,
+  release-approval y provision, con su sección abajo).
 - `scripts/test-personaliza-formulario.mjs` (5): `PersonalizaForm.tsx` real con React real en el DOM de jsdom, con su `fetch` hacia las
   rutas reales: cada permiso con el token, cada PUT a su URL firmada con su tipo, lo que manda el navegador es lo que revisó y lo que recibe
   `site_intake_submit`; con la base caída al enviar, lo escrito se queda y el reintento se envía; el tope y la base caída al subir avisan
@@ -134,13 +143,16 @@ y pasaron en GitHub Actions sobre d45f435 (corrida 51156740961: `pnpm test:site-
 
 ### Mutaciones (`mutar.mjs`, salida en `mutaciones.txt`)
 
-81 mutantes de la suite y 7 del contrato; **los 88 mueren por aserción** (sobre d45f435) y el árbol queda limpio. Por grupo: E1 a E17 (el
-envío), Q1 a Q3 (el 503 con el formulario abierto), U1 a U7 (U+0000 y medio emoji), V1 y V2 (el bucket sin responder al revisar), S1 a S9 (las
-subidas: la orden del permiso y no del cuerpo, nombre, tipo, tamaño, firmar sin pedir el permiso, el `limit` sin traducir, firmar antes,
-caer a `site_intake_open` y gastar un permiso antes de revisar el tipo), P1 a P9 (la página), R1 a R3 (la cabecera), N1 a N7 (el formulario
-del navegador: N1 a N3 son los tres que la revisión dejó vivos), L1 a L14 (el landing), F1 a F8 (el factory: F5 a F8, la cuenta en
-eliminación), C1 y C2 (el flujo y el script), y K1 a K7 contra el SQL real (K4 a K7: firmar sin el permiso, otro nombre de argumento, el
-`limit` sin traducir y U+0000).
+101 mutantes de la suite y 7 del contrato; **los 108 mueren por aserción** (sobre a958e1e; las 85 pruebas pasan sin mutar) y el árbol queda
+limpio. Por grupo: E1 a E17 (el envío), Q1 a Q3 (el 503 con el formulario abierto), U1 a U7 (U+0000 y medio emoji), V1 y V2 (el bucket sin
+responder al revisar), S1 a S9 (las subidas: la orden del permiso y no del cuerpo, nombre, tipo, tamaño, firmar sin pedir el permiso, el
+`limit` sin traducir, firmar antes, caer a `site_intake_open` y gastar un permiso antes de revisar el tipo), P1 a P9 (la página), R1 a R3
+(la cabecera), N1 a N7 (el formulario del navegador: N1 a N3 son los tres que la revisión dejó vivos), L1 a L14 (el landing), F1 a F8 (el
+factory: F5 a F8, la cuenta en eliminación), G1 a G6, A1 a A6 y D1 a D7 (progress, release-approval y provision: sin la revisión, falla
+abierto, el sujeto en lugar de quien contrató, el `select` sin `purchaser_user_id`, la revisión después de las demás o de entregar la llave
+del sitio, la orden que no se leyó como inexistente y el embebido sin pista), O1 (una ruta interna nueva sin la revisión), C1 y C2 (el flujo
+y el script), y K1 a K7 contra el SQL real (K4 a K7: firmar sin el permiso, otro nombre de argumento, el `limit` sin traducir y U+0000), en
+un Postgres 16.14 desechable con la migración de sha256 `560eb061…`.
 
 ### El contrato contra el SQL real (`contrato-pg.mjs`, salida en `contrato-pg.txt`)
 
@@ -164,6 +176,8 @@ función por sus argumentos con nombre, como PostgREST.
 
 Corrido también contra la copia de trabajo de la Suite al momento (sin commit, sha256 `7f144e41…`, que agrega la sección 15 y el ambiente del
 aviso al ARM): 35 de 35, porque el script ya corre la sección 6. Contra 36432d3c el script anterior daba 0 de 26 y contra 1009db1c se caía.
+Vuelto a correr con a958e1e (que no cambia nada de lo que el contrato ejercita): 35 de 35 contra `560eb061…` y contra `7f144e41…`, que ahora
+es la cabeza local de `feat/hpy224-mercado-pago` en la Suite (dc7e237f, sin push).
 
 ### En un navegador (`e2e-navegador.mjs`, salida en `e2e-navegador.txt`)
 
@@ -196,21 +210,67 @@ con Chrome en el flujo (1.5 s, sin navegador ni `next dev`, y corre con cada mut
 Lo que CBF no puede quitar sola (hallazgo 6): la petición del documento lleva `?t=` en su URL y la plataforma la registra; con `#t=` no
 llegaría a ningún servidor, pero es un cambio del contrato D12 con la Suite.
 
+## Las rutas hermanas del factory (a958e1e)
+
+La revisión 1 dejó anotado que `provision` y `release-approval` no revisaban la cuenta en eliminación. Quién más lee o actúa sobre una orden
+o su sitio: en CBF sólo las cuatro rutas de `app/api/internal/site-orders/[orderId]/` leen o escriben `site_orders` (búsqueda en `app`, `lib`,
+`src` y `middleware.ts`), y `PATCH …/progress` también actúa sobre la orden (guarda su `factory_slug`, `site_manifest`, `qa_report` y su evento).
+`/personaliza` ya lo cuida la base (`site_intake_open`, `site_intake_permitir_subida` y `site_intake_submit` rechazan la cuenta en eliminación;
+ver el contrato) y el sitio ya publicado lo cuida el runtime (`sitioDeCuentaViva`, `scripts/test-site-owner-deleted.mjs`).
+
+| Ruta | Con la cuenta en eliminación, antes (la sonda: las pruebas nuevas contra el código de 5b294c2) | Ahora |
+| --- | --- | --- |
+| `PATCH …/progress` (`CBF_FACTORY_STATUS_KEY`) | 200 y la orden `ready_local` con el manifiesto y el QA de su sitio, más su evento. | 404 `order_not_found`, sin escribir. |
+| `POST …/release-approval` (`CBF_PROVISION_KEY`) | 200 y la orden `release_approved`, más su evento. | 404, sin escribir. |
+| `POST …/provision` (`CBF_PROVISION_KEY`) | 404 a toda orden, también de una cuenta viva, por el PGRST201 de `project_intakes(company_name, vision_brief)` (la ruta no leía el error). Con el embebido arreglado y sin la revisión: el sitio activo con una llave nueva, o la llave del sitio que ya tiene (D1 y D5). | 404, sin escribir ni leer la llave; de una cuenta viva, el sitio como siempre. |
+
+Decisiones (su porqué también va en el commit):
+- **El criterio y las respuestas del factory.** Después de leer la orden y antes de decir nada más de ella (pago, estado, evidencia, la
+  respuesta idempotente): `cuentaDelSitioEliminada(order.purchaser_user_id)`. En eliminación, 404 `order_not_found` con el mismo cuerpo que
+  una orden que no existe; si la base no lo puede decir, 503 `account_status_unavailable` (falla cerrado). No se escribe nada y CBF no guarda
+  el estado de la cuenta: restaurada, cada ruta hace lo de siempre (el día 0 del estatuto se deriva, como en `20261106070000` de la Suite).
+- **La cuenta es la de quien contrató el plan**: es el dueño del sitio (`user_sites.user_id_supabase`, la que revisa el runtime) y la que
+  revisan las funciones de la Suite (`cuentas_en_eliminacion.auth_user_id = purchaser_user_id`). En una orden de organización, no el sujeto.
+- **Cada `select` pide `purchaser_user_id`.** Sin la columna, `cuentaDelSitioEliminada(undefined)` dice que no sin preguntar: la ruta
+  fallaría abierto, en silencio. La base de mentira devuelve sólo las columnas pedidas, así que un `select` sin ella rompe la prueba (A4 y G4).
+- **Una orden que no se pudo leer es 500 `query_failed`**, como en el factory (antes, 404): el 404 ahora también dice «su cuenta está en
+  eliminación», que para quien llama es definitivo, y una falla de la base no debe parecerlo. Así se escondió el PGRST201 de provision.
+- **provision embebe el intake por `site_orders_project_intake_fkey`.** Las dos llaves entre `site_orders` y `project_intakes` son de la
+  migración 20260813020000 de la Suite y siguen en la 20261222160000; la consulta de producción en sólo lectura del 2026-12-22 (la del
+  factory) fue sobre el mismo par de tablas. Este encargo no consultó producción.
+- **No cambia:** la revisión del cuerpo (400) va antes de leer la orden porque no dice nada de ella; cada ruta pide la misma llave; las
+  fuentes de inventario del sitio nuevo incluyen a todos los miembros de la organización (las propiedades de una cuenta en eliminación
+  quedan `status = 'eliminado'` desde su día 0, `20261103030000` de la Suite, y el runtime sólo publica `activo`).
+
+Pruebas (`scripts/test-personaliza.mjs`, 10 nuevas): por ruta, la orden de una cuenta en eliminación responde lo mismo que una que no existe
+(también de organización, sin pagar, sin aprobar, sin evidencia o con su sitio ya creado), sin escribir y preguntando sólo por quien
+contrató; restaurada, hace lo de siempre, con lo que escribe; sin respuesta de la base, 503 sin escribir. Además: provision de una cuenta
+viva, con cada escritura y el intake por su llave; la orden que no se pudo leer, 500 en las tres; cada ruta con su llave; y toda ruta interna
+de la orden, también una nueva, pregunta por la cuenta con las respuestas del factory. Mutantes G1 a G6, A1 a A6, D1 a D7 y O1.
+
+En el build de producción (`rutas-internas-local.mjs`, salida en `rutas-internas-local.txt`): `next start` contra un Supabase falso en
+127.0.0.1 que lee como PostgREST. Cada ruta sin llave (401), con una orden que no existe (404), con una que la base no alcanza a leer (500
+`query_failed`, sin preguntar por la cuenta) y con la de una cuenta viva (lo de siempre; provision crea el sitio con sus seis escrituras),
+en eliminación (404 sin escribir; provision tampoco lee la llave del sitio que ya tiene) y sin respuesta (503 sin escribir), más el factory
+con una cuenta en eliminación: 20 de 20, y en los registros del servidor sólo el código del error (57014), ninguna cuenta.
+
 ## Verificación
 
-Sobre d45f435 (el código; después sólo cambia este README).
+Sobre a958e1e (el código; después sólo cambia lo de `docs/`). Lo de d45f435 que no se volvió a correr lo dice su fila.
 
 | Qué | Resultado |
 | --- | --- |
-| `pnpm test:personaliza` | 75 de 75 (59, 5 y 11); en GitHub Actions, corrida 51156740961. |
-| `pnpm test:site-runtime` | 120 de 120. |
-| `pnpm test:supabase-keys` | 21 de 21 y «Sin llaves de Supabase en los archivos versionados». |
+| `pnpm test:personaliza` | 85 de 85 (69, 5 y 11); en GitHub Actions, corrida 51171057360. |
+| `pnpm test:site-runtime` | 120 de 120 (también en la corrida 51171057360). |
+| `pnpm test:supabase-keys` | 21 de 21 y «Sin llaves de Supabase en los archivos versionados» (y en la corrida 51171057584, también en lo que agrega 5b294c2..a958e1e). |
 | `npx tsc --noEmit` | 0 errores. |
-| `pnpm lint` | exit 1, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos, reglas y severidades que en `origin/master` 8a00582 (comparados uno por uno); ninguno en los 37 archivos que toca la rama. |
-| `pnpm build` | exit 0 desde `.next` vacío (con valores ficticios de `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`); `/personaliza`, `/api/personaliza` y `/api/personaliza/subidas` en la tabla de rutas. Una build o un `next dev` encima de la `.next` de otra corrida falla con la caché de fuentes de Turbopack («next/font/google queries have exactly one entry»); desde limpio pasa. Vercel construye desde limpio. |
-| Build de producción en local (`build-local.txt`) | `next start` con la base en un puerto local donde no escucha nada: `/personaliza` con `Referrer-Policy: no-referrer` (y `/`, `/plantillas` sin ella) y «No pudimos abrir tu formulario» con «Intentar de nuevo»; el 503 de la subida y del envío con su mensaje propio; U+0000 y medio emoji, 422 en su campo; `?t=…%00`, «no válido»; el factory sin llave, 401; el token nunca en los registros; nada del servidor en `.next/static`. |
+| `pnpm lint` | exit 1, como la base: 36 problemas (17 errores, 19 avisos), los mismos archivos, reglas y severidades que en `origin/master` 8a00582 (comparados uno por uno con `eslint -f json` sobre un `git archive` de master). Ninguno nuevo; el único en un archivo que toca la rama es el de `scripts/test-site-owner-deleted.mjs` (línea 28, `no-assign-module-variable`), que ya está en master: la rama sólo cambia su línea 248. |
+| `pnpm build` | exit 0 desde `.next` vacío (con valores ficticios de `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`); `/personaliza`, `/api/personaliza`, `/api/personaliza/subidas` y las cuatro rutas internas de la orden en la tabla de rutas. Una build o un `next dev` encima de la `.next` de otra corrida falla con la caché de fuentes de Turbopack («next/font/google queries have exactly one entry»); desde limpio pasa. Vercel construye desde limpio. |
+| Las rutas internas en el build de producción (`rutas-internas-local.txt`) | 20 de 20 sobre a958e1e (ver «Las rutas hermanas del factory»). |
+| Mutaciones (`mutaciones.txt`) | 108 de 108 mueren por aserción sobre a958e1e. |
+| Build de producción en local (`build-local.txt`) | De d45f435: `next start` con la base en un puerto local donde no escucha nada: `/personaliza` con `Referrer-Policy: no-referrer` (y `/`, `/plantillas` sin ella) y «No pudimos abrir tu formulario» con «Intentar de nuevo»; el 503 de la subida y del envío con su mensaje propio; U+0000 y medio emoji, 422 en su campo; `?t=…%00`, «no válido»; el factory sin llave, 401; el token nunca en los registros; nada del servidor en `.next/static`. a958e1e no toca nada de eso. |
 | Local con `curl` contra la base real (`local-curl.txt`) | De c9462ba, en sólo lectura; no se volvió a correr: este encargo no usó credenciales de la base. |
-| Vista previa de Vercel | `dpl_CmrjneydPQoq74JrhmD3KWXVgUvq` (c9462ba) falla al recolectar `/api/cbf/analysis/market` con «Faltan las variables de entorno de Supabase»: las vistas previas de CBF no tienen esas variables, sólo Production (así falló la 8420619569 el 2026-12-09, ver `docs/unidades-de-desarrollos-borrados-2026-12-18/README.md`). No es de este cambio, y cambiar variables de Vercel no es de este encargo; por eso lo de la vista previa se comprobó en local (build de producción y Chrome). |
+| Vista previa de Vercel | `dpl_CmrjneydPQoq74JrhmD3KWXVgUvq` (c9462ba) y `dpl_BZn2CRbXyWz54LDnSt7aNk7ycwVx` (a958e1e, su registro leído con `vercel inspect --logs`) fallan al recolectar `/api/cbf/analysis/market` con «Faltan las variables de entorno de Supabase»: las vistas previas de CBF no tienen esas variables, sólo Production (así falló la 8420619569 el 2026-12-09, ver `docs/unidades-de-desarrollos-borrados-2026-12-18/README.md`). No es de este cambio, y cambiar variables de Vercel no es de este encargo; por eso lo de la vista previa se comprobó en local (build de producción, `next start` y Chrome). |
 
 ## Pendiente
 
@@ -219,8 +279,13 @@ Sobre d45f435 (el código; después sólo cambia este README).
   ella. CBF acepta cualquier token de 32 a 200 caracteres que Postgres pueda leer, como la función; tiene que ser seguro en una URL
   (base64url o hex) para que `?t=` llegue intacto.
 - **Factory:** el proceso que lee `GET /api/internal/site-orders/<orden>/factory` tiene que usar `intake_files` para bajar el logo y los archivos.
+- **Quien llama a las rutas internas (el factory y la herramienta del operador):** un 404 `order_not_found` ahora también es «la cuenta de
+  la orden está en eliminación» (no se reintenta; si la cuenta se restaura, la orden vuelve sola); 503 `account_status_unavailable` y 500
+  `query_failed` sí se reintentan. Con el PGRST201 (el del mismo par de tablas que se comprobó en producción el 2026-12-22), provision no
+  podía leer ninguna orden: las pruebas y el build local cubren lo que escribe, pero la primera provisión con este arreglo, ya con la
+  autorización del owner para `master`, será la primera vez que ese camino corra contra la base de la Suite (con el disparador que registra
+  la llave en `site_api_keys`).
 - **Admin (su propia spec):** `proptech-admin-v2/knowledge/homepty/projectweb.md` todavía dice que la AppWeb es «un pago único por la creación».
-- **`provision` y `release-approval`** tampoco revisan la cuenta en eliminación (viene de antes de esta rama, lo anotó la revisión).
 - **Owner:** el paso a `master` (producción) espera su autorización; la validación visual es suya. La vista previa de Vercel de CBF no
   compila sin las variables de Supabase en Preview: es una acción en su cuenta, y darle a Preview la llave de servicio de producción la
   abre a cualquier rama, así que la decide él.
