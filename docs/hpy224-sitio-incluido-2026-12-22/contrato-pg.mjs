@@ -2,7 +2,7 @@
 /**
  * HPY-224 · Evidencia del contrato de /personaliza contra el SQL REAL de la migración de la Suite, en un Postgres local desechable.
  *
- * Por qué existe: las pruebas de `test-personaliza.mjs` comparan lo que CBF manda con un oráculo escrito a partir del SQL; esto corre el SQL
+ * Por qué existe: las pruebas de `scripts/test-personaliza.mjs` comparan lo que CBF manda con un oráculo escrito a partir del SQL; esto corre el SQL
  * mismo (secciones 7, 8 y 13 de `20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql`: `site_intake_links`, `arm_handoffs`,
  * `site_intake_open` y `site_intake_submit`) sobre tablas con los tipos y las restricciones que tienen en producción (leídas del catálogo
  * el 2026-12-22, sin datos). Comprueba que:
@@ -13,7 +13,7 @@
  *   función lo acepta.
  *
  * No va en CI (necesita Postgres). Nunca corre contra una base que no sea local: `PG_PRUEBA_URL` debe apuntar a localhost o a un socket.
- * Uso: PG_PRUEBA_URL=postgresql://postgres@localhost:54329/postgres node scripts/contrato-personaliza-pg.mjs <ruta de la migración>
+ * Uso: PG_PRUEBA_URL=postgresql://postgres@localhost:54329/postgres node docs/hpy224-sitio-incluido-2026-12-22/contrato-pg.mjs <migración>
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -32,7 +32,7 @@ const host = new URL(url).hostname;
 if (!["localhost", "127.0.0.1", ""].includes(host)) throw new Error(`PG_PRUEBA_URL no es local (${host}): esto sólo corre en un Postgres desechable`);
 
 function loadModule(relativePath, dependencies = {}) {
-  const file = new URL(`../${relativePath}`, import.meta.url);
+  const file = new URL(`../../${relativePath}`, import.meta.url);
   const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   });

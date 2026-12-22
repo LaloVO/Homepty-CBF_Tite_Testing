@@ -535,7 +535,7 @@ test("/personaliza con el enlace usado, vencido o con la base caída: su estado,
     [TOKEN_VENCIDO, "Este enlace venció", "Pedir un enlace nuevo"],
     [TOKEN_CAIDA, "No pudimos abrir tu formulario", "Ir a Mi sitio"],
   ]) {
-    const p = pagina({ enlaces: { ...ENLACES, [TOKEN_USADO]: { ok: false, error: "used", prefill: PRELLENADO } } });
+    const p = pagina({ enlaces: { ...ENLACES, [TOKEN_USADO]: { ok: false, error: "used", order_id: ORDEN, prefill: PRELLENADO } } });
     const html = await p.abrir(token);
     assert.match(html, new RegExp(titulo));
     assert.match(html, new RegExp(`href="https://app\\.homepty\\.com/my-site"[^>]*>${boton}<`));
