@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
@@ -48,22 +49,29 @@ const porDefecto = (valor) => ({ __esModule: true, default: valor });
 const css = porDefecto(new Proxy({}, { get: (_, clave) => (typeof clave === "string" ? clave : undefined) }));
 const fuentes = { Manrope: () => ({ variable: "f-cuerpo" }), Space_Grotesk: () => ({ variable: "f-titulos" }), Geist: () => ({ variable: "g" }), Geist_Mono: () => ({ variable: "gm" }) };
 const deCliente = (nombre) => porDefecto(({ children }) => React.createElement("div", { "data-cliente": nombre }, children));
+/** Lo único que no se pinta de verdad: las historias animadas del navegador. Todo lo demás del landing se carga real. */
+const DE_CLIENTE = new Set(["./SuiteStory", "./SiteStory", "./PageMotion"]);
+
+/** Un componente del landing con sus imports relativos reales (cualquiera que se agregue, como una promo, se pinta de verdad). */
+function cargarDelLanding(archivo, cache = new Map()) {
+  if (cache.has(archivo)) return cache.get(archivo);
+  const fuente = readFileSync(new URL(`../${DIR}/${archivo}`, import.meta.url), "utf8");
+  const dependencias = { "next/font/google": fuentes, "next/link": porDefecto(({ href, children, ...resto }) => React.createElement("a", { href, ...resto }, children)) };
+  for (const [, relativo] of fuente.matchAll(/from\s+["'](\.\/[^"']+)["']/g)) {
+    if (relativo.endsWith(".css")) dependencias[relativo] = css;
+    else if (DE_CLIENTE.has(relativo)) dependencias[relativo] = deCliente(relativo.slice(2));
+    else dependencias[relativo] = cargarDelLanding(
+      [".tsx", ".ts"].map((ext) => `${relativo.slice(2)}${ext}`).find((c) => existsSync(new URL(`../${DIR}/${c}`, import.meta.url))) ?? `${relativo.slice(2)}.tsx`,
+      cache,
+    );
+  }
+  const cargado = loadModule(`${DIR}/${archivo}`, dependencias);
+  cache.set(archivo, cargado);
+  return cargado;
+}
 
 function landing() {
-  const PlanPrice = loadModule(`${DIR}/PlanPrice.tsx`);
-  const SitesLanding = loadModule(`${DIR}/SitesLanding.tsx`, {
-    "next/font/google": fuentes,
-    "next/link": porDefecto(({ href, children, ...resto }) => React.createElement("a", { href, ...resto }, children)),
-    "./SitesLanding.module.css": css,
-    "./HeroSection": loadModule(`${DIR}/HeroSection.tsx`, { "./SuiteStory": deCliente("SuiteStory"), "./PlanPrice": PlanPrice }),
-    "./SiteSection": loadModule(`${DIR}/SiteSection.tsx`, { "./SiteStory": deCliente("SiteStory") }),
-    "./InfrastructureSection": loadModule(`${DIR}/InfrastructureSection.tsx`),
-    "./ComplianceSection": loadModule(`${DIR}/ComplianceSection.tsx`),
-    "./ConversionSection": loadModule(`${DIR}/ConversionSection.tsx`, { "./PlanPrice": PlanPrice }),
-    "./PageMotion": deCliente("PageMotion"),
-    "./PlanPrice": PlanPrice,
-  }).default;
-  return renderToStaticMarkup(React.createElement(SitesLanding));
+  return renderToStaticMarkup(React.createElement(cargarDelLanding("SitesLanding.tsx").default));
 }
 
 const decodificar = (html) => html.replace(/&amp;/g, "&").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
@@ -149,11 +157,11 @@ test("en el código del landing no queda la promo ni una lectura del setup, y su
 });
 
 test("ninguna página ni componente de CBF lee las ofertas de setup (sólo el contrato interno del factory sigue nombrando la tabla)", () => {
-  const { execFileSync } = require("node:child_process");
-  const salida = execFileSync("git", ["grep", "-l", "site_setup_offers", "--", "app", "lib", "components"], {
-    cwd: new URL("../", import.meta.url), encoding: "utf8",
-  }).trim().split("\n").filter(Boolean);
-  assert.deepEqual(salida, ["app/api/internal/site-orders/[orderId]/factory/route.ts"]);
+  const raiz = new URL("../", import.meta.url).pathname;
+  const archivos = (dir) => readdirSync(join(raiz, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === "node_modules" || e.name.startsWith(".") ? [] : archivos(join(dir, e.name))) : /\.(ts|tsx)$/.test(e.name) ? [join(dir, e.name)] : []);
+  const lectores = ["app", "lib", "components"].flatMap(archivos).filter((f) => readFileSync(join(raiz, f), "utf8").includes("site_setup_offers"));
+  assert.deepEqual(lectores, ["app/api/internal/site-orders/[orderId]/factory/route.ts"]);
 });
 
 test("/plantillas: el menú dice «Crear mi appweb» (no «Contratar sitio») y «Planes» lleva al precio del landing", () => {
