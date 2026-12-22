@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import {
   BUCKET_DEL_FORMULARIO,
   CAMPO_DEL_ERROR_DE_LA_BASE,
+  SIN_RESPUESTA_DE_LA_BASE,
   esEstadoDelEnlace,
   rutaDelArchivo,
   tokenDelEnlace,
@@ -116,8 +117,6 @@ export type SubidaFirmada =
   | { ok: true; ruta: string; url: string }
   | { ok: false; status: 503; error: string };
 
-const SIN_FIRMA = "No pudimos preparar la subida del archivo. Intenta de nuevo en unos minutos.";
-
 /**
  * Una URL de subida de un solo uso para un archivo nuevo de la orden (`<orden>/<uuid>-<nombre>`). Sólo después de su permiso
  * (`permitirSubida`): la orden es la que respondió la base para el enlace, nunca una que mande el navegador.
@@ -128,12 +127,12 @@ export async function firmarSubida(orderId: string, nombre: string): Promise<Sub
     const { data, error } = await supabase.storage.from(BUCKET_DEL_FORMULARIO).createSignedUploadUrl(ruta);
     if (error || !data?.signedUrl) {
       console.error("[CBF/personaliza] No se pudo firmar la subida");
-      return { ok: false, status: 503, error: SIN_FIRMA };
+      return { ok: false, status: 503, error: SIN_RESPUESTA_DE_LA_BASE.subida };
     }
     return { ok: true, ruta, url: data.signedUrl };
   } catch (error) {
     console.error("[CBF/personaliza] La subida no se pudo preparar:", error instanceof Error ? error.name : "error");
-    return { ok: false, status: 503, error: SIN_FIRMA };
+    return { ok: false, status: 503, error: SIN_RESPUESTA_DE_LA_BASE.subida };
   }
 }
 
@@ -155,6 +154,6 @@ export async function verificarArchivos(rutas: string[]): Promise<ArchivosDelFor
     return { ok: true };
   } catch (error) {
     console.error("[CBF/personaliza] No se pudieron verificar los archivos:", error instanceof Error ? error.name : "error");
-    return { ok: false, status: 503, error: "No pudimos revisar tus archivos. Intenta de nuevo en unos minutos." };
+    return { ok: false, status: 503, error: SIN_RESPUESTA_DE_LA_BASE.archivos };
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   ESTADOS_DEL_ENLACE,
   MENSAJES,
+  SIN_RESPUESTA_DE_LA_BASE,
   esRutaDeLaOrden,
   leerFormulario,
   rutasDelFormulario,
@@ -12,10 +13,14 @@ import { abrirEnlace, enviarFormulario, verificarArchivos } from "@/lib/personal
 
 export const dynamic = "force-dynamic";
 
-/** El enlace no sirve (o la base no respondió): `link` dice cuál de los estados de lib/personaliza.ts mostrar. */
+/**
+ * El enlace no sirve: `link` dice cuál de los estados de lib/personaliza.ts mostrar. Si la base no respondió (`unavailable`), el formulario
+ * sigue en pantalla con lo escrito y sólo se reintenta el envío: no se manda a pedir un enlace nuevo.
+ */
 function respuestaDelEnlace(estado: EstadoDelEnlace) {
   const { titulo, texto, status } = ESTADOS_DEL_ENLACE[estado];
-  return NextResponse.json({ ok: false, link: estado, error: `${titulo}. ${texto}` }, { status });
+  const error = estado === "unavailable" ? SIN_RESPUESTA_DE_LA_BASE.envio : `${titulo}. ${texto}`;
+  return NextResponse.json({ ok: false, link: estado, error }, { status });
 }
 
 function deCampos(fields: Record<string, string>) {

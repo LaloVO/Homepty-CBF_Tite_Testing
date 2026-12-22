@@ -94,6 +94,17 @@ export function esEstadoDelEnlace(valor: unknown): valor is Exclude<EstadoDelEnl
   return valor === "invalid" || valor === "used" || valor === "expired";
 }
 
+/**
+ * Lo que se dice si la base no responde con el formulario ya abierto (al enviar o al subir un archivo; `link` sigue siendo `unavailable`).
+ * Lo escrito sigue en pantalla, así que sólo se reintenta. Nunca el texto de la página («No pudimos abrir tu formulario… pide un enlace
+ * nuevo»): pedir otro enlace recarga la página y lo escrito se pierde, porque no hay borrador (revisión independiente de CBF, hallazgo 4).
+ */
+export const SIN_RESPUESTA_DE_LA_BASE = {
+  envio: "No pudimos enviar tu información. Lo que escribiste sigue aquí; inténtalo de nuevo en unos minutos.",
+  archivos: "No pudimos revisar tus archivos. Lo que escribiste sigue aquí; inténtalo de nuevo en unos minutos.",
+  subida: "No pudimos preparar la subida del archivo. Lo demás sigue aquí; vuelve a adjuntarlo en unos minutos.",
+} as const;
+
 /** Los tipos de proyecto y los tamaños de equipo del asistente de junio (cf05a66, `app/start-project/StartProjectForm.tsx`). */
 export const TIPOS_DE_PROYECTO = [
   { value: "luxury-broker", label: "Broker de lujo" },

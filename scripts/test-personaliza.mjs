@@ -83,9 +83,9 @@ const abierto = (extra = {}) => ({ ok: true, order_id: ORDEN, plan_id: "asesor",
 
 /**
  * `enlaces`: lo que responde `site_intake_open` por token (lo que no está, `invalid`, como la función). `funcionAusente`: la migración
- * todavía no está (PGRST202 en cada rpc; o sólo en las funciones de la lista). `envio(p_intake)`: lo que responde `site_intake_submit` (por omisión, el oráculo del SQL).
- * `permisos`: los permisos de subida que cada orden ya gastó (en otra pestaña, otra instancia de CBF u otro enlace de la orden).
- * `existentes`: los objetos del bucket.
+ * todavía no está (PGRST202 en cada rpc; o sólo en las funciones de la lista). `envio(p_intake)`: lo que responde `site_intake_submit`
+ * (por omisión, el oráculo del SQL; una `Response`, tal cual). `permisos`: los permisos de subida que cada orden ya gastó (en otra pestaña,
+ * otra instancia de CBF u otro enlace de la orden). `existentes`: los objetos del bucket. `fallaFirma`: el bucket no firma la subida.
  */
 /** Por omisión, `site_intake_submit` responde lo que respondería el SQL (el oráculo de abajo) para la orden del enlace. */
 const comoResponde = (p_intake) => {
@@ -105,7 +105,7 @@ function comoPermite(enlace, usados) {
   return { ok: true, order_id: enlace.order_id, remaining: 100 - n - 1 };
 }
 
-function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], permisos = {} } = {}) {
+function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], permisos = {}, fallaFirma = false } = {}) {
   const llamadas = [];
   const usados = new Map(Object.entries(permisos));
   const fetch = async (url, init = {}) => {
@@ -124,12 +124,14 @@ function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, exis
       if (funcion === "site_intake_submit") {
         const enlace = enlaces[cuerpo.p_token];
         if (!enlace?.ok) return json(enlace ?? { ok: false, error: "invalid" });
-        return json(envio(cuerpo.p_intake));
+        const respuesta = envio(cuerpo.p_intake);
+        return respuesta instanceof Response ? respuesta : json(respuesta);
       }
     }
     if (u.pathname.startsWith("/storage/v1/object/upload/sign/site-intake-assets/")) {
       const objeto = decodeURIComponent(u.pathname.slice("/storage/v1/object/upload/sign/site-intake-assets/".length));
       llamadas.push({ que: "firma", objeto });
+      if (fallaFirma) return json({ statusCode: "500", error: "internal", message: "boom" }, 500);
       return json({ url: `/object/upload/sign/site-intake-assets/${objeto}?token=firma-de-prueba` });
     }
     if (metodo === "HEAD" && u.pathname.startsWith("/storage/v1/object/site-intake-assets/")) {
@@ -416,6 +418,23 @@ test("antes de la migración (la función no existe) el envío es «enlace no v�
   assert.equal((await r2.json()).link, "unavailable");
 });
 
+test("si la base no responde al enviar, el formulario conserva lo escrito: 503 «inténtalo de nuevo», sin mandar a pedir un enlace nuevo", async () => {
+  // La sonda de la revisión (hallazgo 4): el envío repetía el texto de la página, «No pudimos abrir tu formulario… pide un enlace nuevo»,
+  // y pedir otro enlace recarga la página: lo escrito se perdía.
+  const caidaAlGuardar = () => json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
+  for (const [cuando, api, token] of [
+    ["al abrir el enlace", base({ enlaces: ENLACES }), TOKEN_CAIDA],
+    ["al guardar", base({ enlaces: ENLACES, envio: caidaAlGuardar }), TOKEN],
+  ]) {
+    const respuesta = await pedir(api.enviar, { token, intake: intakeDe({ logo: null, archivos: [] }) });
+    assert.equal(respuesta.status, 503, cuando);
+    const cuerpo = await respuesta.json();
+    assert.deepEqual(cuerpo, { ok: false, link: "unavailable", error: personaliza.SIN_RESPUESTA_DE_LA_BASE.envio }, cuando);
+    assert.match(cuerpo.error, /Lo que escribiste sigue aquí; inténtalo de nuevo/);
+    assert.doesNotMatch(cuerpo.error, /abrir tu formulario|enlace nuevo/i, cuando);
+  }
+});
+
 test("un cuerpo que no es JSON es un 400 con el error del formulario", async () => {
   const api = base({ enlaces: ENLACES });
   const respuesta = await pedir(api.enviar, "{no es json");
@@ -542,6 +561,19 @@ test("sin la respuesta del permiso (la base caída o una forma que no se esperab
   const r2 = await pedir(rara.subidas, { token: TOKEN, ...ARCHIVO });
   assert.equal(r2.status, 503);
   assert.ok(!rara.llamadas.some((l) => l.que === "firma"));
+});
+
+test("si la base no responde al pedir o al firmar una subida, se vuelve a adjuntar el archivo: 503, sin mandar a pedir un enlace nuevo", async () => {
+  for (const [cuando, api, token] of [
+    ["al pedir el permiso", base({ enlaces: ENLACES }), TOKEN_CAIDA],
+    ["al firmar", base({ enlaces: ENLACES, fallaFirma: true }), TOKEN],
+  ]) {
+    const respuesta = await pedir(api.subidas, { token, ...ARCHIVO });
+    assert.equal(respuesta.status, 503, cuando);
+    const { error } = await respuesta.json();
+    assert.equal(error, personaliza.SIN_RESPUESTA_DE_LA_BASE.subida, cuando);
+    assert.doesNotMatch(error, /abrir tu formulario|enlace nuevo/i, cuando);
+  }
 });
 
 // ── La página ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

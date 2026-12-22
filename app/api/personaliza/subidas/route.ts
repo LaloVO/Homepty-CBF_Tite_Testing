@@ -1,13 +1,24 @@
 import { NextResponse } from "next/server";
-import { ESTADOS_DEL_ENLACE, MENSAJE_DEL_TOPE_DE_ARCHIVOS, leerPedidoDeArchivo, tokenDelEnlace, type EstadoDelEnlace } from "@/lib/personaliza";
+import {
+  ESTADOS_DEL_ENLACE,
+  MENSAJE_DEL_TOPE_DE_ARCHIVOS,
+  SIN_RESPUESTA_DE_LA_BASE,
+  leerPedidoDeArchivo,
+  tokenDelEnlace,
+  type EstadoDelEnlace,
+} from "@/lib/personaliza";
 import { firmarSubida, permitirSubida } from "@/lib/personaliza-server";
 
 export const dynamic = "force-dynamic";
 
-/** El enlace no sirve (o la base no respondió): `link` dice cuál de los estados de lib/personaliza.ts mostrar. */
+/**
+ * El enlace no sirve: `link` dice cuál de los estados de lib/personaliza.ts mostrar. Si la base no respondió (`unavailable`), el formulario
+ * sigue en pantalla con lo escrito y sólo se vuelve a adjuntar el archivo: no se manda a pedir un enlace nuevo.
+ */
 function respuestaDelEnlace(estado: EstadoDelEnlace) {
   const { titulo, texto, status } = ESTADOS_DEL_ENLACE[estado];
-  return NextResponse.json({ ok: false, link: estado, error: `${titulo}. ${texto}` }, { status });
+  const error = estado === "unavailable" ? SIN_RESPUESTA_DE_LA_BASE.subida : `${titulo}. ${texto}`;
+  return NextResponse.json({ ok: false, link: estado, error }, { status });
 }
 
 /**
