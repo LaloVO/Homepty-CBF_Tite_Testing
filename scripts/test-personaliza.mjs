@@ -83,9 +83,16 @@ const abierto = (extra = {}) => ({ ok: true, order_id: ORDEN, plan_id: "asesor",
 
 /**
  * `enlaces`: lo que responde `site_intake_open` por token (lo que no está, `invalid`, como la función). `funcionAusente`: la migración
- * todavía no está (PGRST202 en cada rpc). `envio(p_intake)`: lo que responde `site_intake_submit`. `existentes`: los objetos del bucket.
+ * todavía no está (PGRST202 en cada rpc). `envio(p_intake)`: lo que responde `site_intake_submit` (por omisión, el oráculo del SQL).
+ * `existentes`: los objetos del bucket.
  */
-function base({ enlaces = {}, funcionAusente = false, envio = () => ({ ok: true, order_id: ORDEN, intake_id: "i-1" }), existentes = [], enLaCarpeta = 0, fallaConteo = false } = {}) {
+/** Por omisión, `site_intake_submit` responde lo que respondería el SQL (el oráculo de abajo) para la orden del enlace. */
+const comoResponde = (p_intake) => {
+  const r = comoLaFuncion(p_intake, ORDEN);
+  return r.ok ? { ok: true, order_id: ORDEN, intake_id: "i-1" } : { ok: false, error: r.error };
+};
+
+function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], enLaCarpeta = 0, fallaConteo = false } = {}) {
   const llamadas = [];
   const fetch = async (url, init = {}) => {
     const u = new URL(String(url));
@@ -338,17 +345,19 @@ test("un texto más largo que su columna es un error del campo, no un corte en s
   assert.ok((await respuesta.json()).fields["meet.availability"]);
 });
 
-test("el logo o una referencia de OTRA orden se rechazan con el enlace de ésta, antes de guardar", async () => {
+test("el logo o una referencia de OTRA orden se rechazan con el enlace de ésta, antes de guardar, aunque el archivo exista", async () => {
   for (const [cambios, campo] of [
     [{ logo: { estado: "listo", ruta: `${OTRA_ORDEN}/1b4e28ba-2fa1-41d2-883f-0016d3cca427-logo.png` } }, "brand.logo_path"],
     [{ archivos: [{ estado: "listo", ruta: `${OTRA_ORDEN}/6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b-ref.pdf` }] }, "brand.reference_paths"],
   ]) {
-    const api = base({ enlaces: ENLACES, existentes: [LOGO, REFERENCIA] });
+    // Los archivos de la otra orden sí están en el bucket: quien tiene un enlace válido no puede colgar en su formulario los de otro cliente.
+    const ajenos = [`${OTRA_ORDEN}/1b4e28ba-2fa1-41d2-883f-0016d3cca427-logo.png`, `${OTRA_ORDEN}/6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b-ref.pdf`];
+    const api = base({ enlaces: ENLACES, existentes: [LOGO, REFERENCIA, ...ajenos] });
     const intake = intakeDe(cambios);
     const respuesta = await pedir(api.enviar, { token: TOKEN, intake });
     assert.equal(respuesta.status, 422);
     assert.ok((await respuesta.json()).fields[campo], campo);
-    assert.ok(!api.llamadas.some((l) => l.que === "site_intake_submit"), "no se guarda");
+    assert.deepEqual(api.llamadas.map((l) => l.que), ["site_intake_open"], "ni se revisa el bucket ni se guarda");
     assert.equal(comoLaFuncion(intake, ORDEN).error, "files");
   }
 });
@@ -568,7 +577,7 @@ test("/personaliza con un enlace válido pinta el formulario prellenado con la c
 
 test("/personaliza no se indexa y no manda su URL (con el token) a otros sitios", () => {
   const { metadata } = pagina({});
-  assert.deepEqual(delMismoReino(metadata.robots), { index: false, follow: false });
+  assert.deepEqual(metadata.robots === undefined ? undefined : delMismoReino(metadata.robots), { index: false, follow: false });
   assert.equal(metadata.referrer, "no-referrer");
   assert.match(metadata.title, /Personaliza tu sitio/);
 });
