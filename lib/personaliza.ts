@@ -3,8 +3,9 @@
  * `https://sites.homepty.com/personaliza?t=<token>` a llenar el formulario de personalización, paso previo al primer meet de ajustes.
  *
  * El contrato es la migración de la Suite `20261222160000_hpy224_mercado_pago_y_sitio_incluido.sql`:
- * - `public.site_intake_open(p_token)` y `public.site_intake_submit(p_token, p_intake)`, sólo para `service_role` (CBF las llama con su
- *   cliente de servicio, `lib/supabase.ts`). El enlace es la capacidad: de un solo uso, de una orden, vence en 14 días.
+ * - `public.site_intake_open(p_token)`, `public.site_intake_permitir_subida(p_token)` y `public.site_intake_submit(p_token, p_intake)`, sólo
+ *   para `service_role` (CBF las llama con su cliente de servicio, `lib/supabase.ts`). El enlace es la capacidad: de un solo uso, de una
+ *   orden, vence en 14 días.
  * - El bucket privado `site-intake-assets` (10 MB por archivo; png, jpeg, webp, svg, gif y pdf). Las rutas que acepta
  *   `site_intake_submit` son `<orden>/<nombre>` con `[A-Za-z0-9._-]{1,200}`.
  *
@@ -24,10 +25,13 @@ export const MAX_BYTES_POR_ARCHIVO = 10 * 1024 * 1024;
 export const TIPOS_DE_ARCHIVO = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "application/pdf"] as const;
 export const ACEPTA_ARCHIVOS = ".png,.jpg,.jpeg,.webp,.svg,.gif,.pdf," + TIPOS_DE_ARCHIVO.join(",");
 /**
- * Tope de archivos por orden (abuso y espacio del bucket): el formulario guarda a lo más 31 (30 referencias y el logo), y el resto del
- * margen es para reemplazar uno. Sin poder contarlos no se firma.
+ * Tope de archivos por orden (abuso y espacio del bucket, que paga Homepty, durante los 14 días del enlace): 100 permisos de subida, y el
+ * formulario guarda a lo más 31 (30 referencias y el logo); el resto del margen es para reemplazar uno. Lo cuenta la base, permiso por
+ * permiso y bajo el candado de la orden (`site_intake_permitir_subida`): un permiso firmado y sin usar todavía no es un archivo, así que
+ * contar lo que hay en la carpeta no ponía tope (revisión independiente de CBF, hallazgo 1). Sin la respuesta de la base no se firma.
  */
-export const MAX_ARCHIVOS_POR_ORDEN = 100;
+export const MENSAJE_DEL_TOPE_DE_ARCHIVOS =
+  "Ya subiste muchos archivos para este formulario. Envíalo con los que tienes y vemos lo demás en tu meet.";
 /** `jsonb_array_length(...) > 30` en `site_intake_submit` (enlaces, archivos y referencias del catálogo). */
 export const MAX_REFERENCIAS = 30;
 export const MAX_COLORES = 12;

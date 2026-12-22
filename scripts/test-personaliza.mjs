@@ -83,7 +83,8 @@ const abierto = (extra = {}) => ({ ok: true, order_id: ORDEN, plan_id: "asesor",
 
 /**
  * `enlaces`: lo que responde `site_intake_open` por token (lo que no está, `invalid`, como la función). `funcionAusente`: la migración
- * todavía no está (PGRST202 en cada rpc). `envio(p_intake)`: lo que responde `site_intake_submit` (por omisión, el oráculo del SQL).
+ * todavía no está (PGRST202 en cada rpc; o sólo en las funciones de la lista). `envio(p_intake)`: lo que responde `site_intake_submit` (por omisión, el oráculo del SQL).
+ * `permisos`: los permisos de subida que cada orden ya gastó (en otra pestaña, otra instancia de CBF u otro enlace de la orden).
  * `existentes`: los objetos del bucket.
  */
 /** Por omisión, `site_intake_submit` responde lo que respondería el SQL (el oráculo de abajo) para la orden del enlace. */
@@ -92,8 +93,21 @@ const comoResponde = (p_intake) => {
   return r.ok ? { ok: true, order_id: ORDEN, intake_id: "i-1" } : { ok: false, error: r.error };
 };
 
-function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], enLaCarpeta = 0, fallaConteo = false } = {}) {
+/**
+ * `site_intake_permitir_subida` como el SQL (sección 14 de la migración): el enlace con las reglas de `site_intake_open` (lo que no abre,
+ * no permite; responde su error y nada más) y, si abre, el permiso contado por ORDEN: del 1 al 100 `ok`, el 101 en adelante `limit`.
+ */
+function comoPermite(enlace, usados) {
+  if (!enlace?.ok) return { ok: false, error: enlace?.error ?? "invalid" };
+  const n = usados.get(enlace.order_id) ?? 0;
+  if (n >= 100) return { ok: false, error: "limit" };
+  usados.set(enlace.order_id, n + 1);
+  return { ok: true, order_id: enlace.order_id, remaining: 100 - n - 1 };
+}
+
+function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, existentes = [], permisos = {} } = {}) {
   const llamadas = [];
+  const usados = new Map(Object.entries(permisos));
   const fetch = async (url, init = {}) => {
     const u = new URL(String(url));
     const metodo = (init.method ?? "GET").toUpperCase();
@@ -101,21 +115,17 @@ function base({ enlaces = {}, funcionAusente = false, envio = comoResponde, exis
     if (u.pathname.startsWith("/rest/v1/rpc/")) {
       const funcion = u.pathname.slice("/rest/v1/rpc/".length);
       llamadas.push({ que: funcion, cuerpo });
-      if (funcionAusente) {
+      if (funcionAusente === true || (Array.isArray(funcionAusente) && funcionAusente.includes(funcion))) {
         return json({ code: "PGRST202", details: null, hint: null, message: `Could not find the function public.${funcion} in the schema cache` }, 404);
       }
       if (cuerpo.p_token === TOKEN_CAIDA) return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
       if (funcion === "site_intake_open") return json(enlaces[cuerpo.p_token] ?? { ok: false, error: "invalid" });
+      if (funcion === "site_intake_permitir_subida") return json(comoPermite(enlaces[cuerpo.p_token], usados));
       if (funcion === "site_intake_submit") {
         const enlace = enlaces[cuerpo.p_token];
         if (!enlace?.ok) return json(enlace ?? { ok: false, error: "invalid" });
         return json(envio(cuerpo.p_intake));
       }
-    }
-    if (u.pathname === "/storage/v1/object/list/site-intake-assets") {
-      llamadas.push({ que: "contar", cuerpo });
-      if (fallaConteo) return json({ statusCode: "500", error: "internal", message: "boom" }, 500);
-      return json(Array.from({ length: enLaCarpeta }, (_, i) => ({ name: `archivo-${i}.png` })));
     }
     if (u.pathname.startsWith("/storage/v1/object/upload/sign/site-intake-assets/")) {
       const objeto = decodeURIComponent(u.pathname.slice("/storage/v1/object/upload/sign/site-intake-assets/".length));
@@ -425,9 +435,9 @@ test("la firma es de un archivo nuevo dentro de <orden del enlace>/, con nombre 
   assert.match(cuerpo.path, new RegExp(`^${ORDEN}/[0-9a-f-]{36}-Logo_Ruiz_final_\\.PNG$`), "la orden del enlace, nunca la del cuerpo");
   assert.equal(cuerpo.content_type, "image/png");
   assert.equal(cuerpo.upload_url, `${PROYECTO}/storage/v1/object/upload/sign/site-intake-assets/${cuerpo.path}?token=firma-de-prueba`);
-  assert.deepEqual(api.llamadas.map((l) => l.que), ["site_intake_open", "contar", "firma"], "primero el enlace, luego el tope, luego la firma");
-  assert.equal(api.llamadas[1].cuerpo.prefix, ORDEN, "se cuenta la carpeta de la orden");
-  assert.equal(api.llamadas[2].objeto, cuerpo.path);
+  assert.deepEqual(api.llamadas.map((l) => l.que), ["site_intake_permitir_subida", "firma"], "primero el permiso de la base (enlace y tope), luego la firma");
+  assert.deepEqual(api.llamadas[0].cuerpo, { p_token: TOKEN }, "el permiso se pide con el token del enlace, tal cual");
+  assert.equal(api.llamadas[1].objeto, cuerpo.path);
   // Lo que se firma es lo que la función acepta después como logo o referencia de esta orden.
   assert.equal(comoLaFuncion({ business: { company_name: "Ruiz" }, vision: "x".repeat(20), brand: { logo_path: cuerpo.path, reference_paths: [cuerpo.path] } }, ORDEN).ok, true);
 });
@@ -456,7 +466,7 @@ test("un tipo o un tamaño que el bucket no admite se rechaza sin tocar la base 
     const api = base({ enlaces: ENLACES });
     const respuesta = await pedir(api.subidas, { token: TOKEN, ...pedido });
     assert.equal(respuesta.status, status, JSON.stringify(pedido));
-    assert.deepEqual(api.llamadas, [], "ni enlace, ni conteo, ni firma");
+    assert.deepEqual(api.llamadas, [], "ni permiso ni firma: la base no gasta un permiso en un archivo que el bucket no admite");
   }
 });
 
@@ -477,25 +487,61 @@ test("los seis tipos del bucket se firman; sin tipo del navegador, se toma de la
 });
 
 test("con el enlace usado, vencido, inexistente o sin la función, no se firma nada", async () => {
-  for (const [token, status, funcionAusente] of [[TOKEN_USADO, 409, false], [TOKEN_VENCIDO, 410, false], ["Z".repeat(43), 404, false], [TOKEN, 404, true], ["", 404, false]]) {
+  for (const [token, status, link, funcionAusente] of [
+    [TOKEN_USADO, 409, "used", false], [TOKEN_VENCIDO, 410, "expired", false], ["Z".repeat(43), 404, "invalid", false],
+    [TOKEN, 404, "invalid", true], ["", 404, "invalid", false],
+  ]) {
     const api = base({ enlaces: ENLACES, funcionAusente });
     const respuesta = await pedir(api.subidas, { token, ...ARCHIVO });
     assert.equal(respuesta.status, status, token);
-    assert.ok(!api.llamadas.some((l) => l.que === "firma" || l.que === "contar"), "sin firma");
+    assert.equal((await respuesta.json()).link, link, token);
+    assert.ok(!api.llamadas.some((l) => l.que === "firma"), "sin firma");
   }
 });
 
-test("con 100 archivos en la carpeta de la orden ya no se firma (429), y sin poder contarlos tampoco (503)", async () => {
-  const lleno = base({ enlaces: ENLACES, enLaCarpeta: 100 });
-  const r1 = await pedir(lleno.subidas, { token: TOKEN, ...ARCHIVO });
-  assert.equal(r1.status, 429);
-  assert.ok(!lleno.llamadas.some((l) => l.que === "firma"));
-  const casi = base({ enlaces: ENLACES, enLaCarpeta: 99 });
-  assert.equal((await pedir(casi.subidas, { token: TOKEN, ...ARCHIVO })).status, 201, "el 100 todavía entra");
-  const sinConteo = base({ enlaces: ENLACES, fallaConteo: true });
-  const r3 = await pedir(sinConteo.subidas, { token: TOKEN, ...ARCHIVO });
-  assert.equal(r3.status, 503);
-  assert.ok(!sinConteo.llamadas.some((l) => l.que === "firma"));
+test("si sólo falta site_intake_permitir_subida, no se cae al enlace de site_intake_open sin tope: «no válido» y sin firma", async () => {
+  const api = base({ enlaces: ENLACES, funcionAusente: ["site_intake_permitir_subida"] });
+  const r = await pedir(api.subidas, { token: TOKEN, ...ARCHIVO });
+  assert.equal(r.status, 404);
+  assert.equal((await r.json()).link, "invalid");
+  assert.deepEqual(api.llamadas.map((l) => l.que), ["site_intake_permitir_subida"], "ni site_intake_open ni la firma");
+});
+
+test("el permiso 101 de una orden es 429 aunque no se haya subido ningún archivo: la base cuenta los permisos, no lo que hay en la carpeta", async () => {
+  // La sonda de la revisión (hallazgo 1): 150 permisos seguidos con la carpeta vacía daban 150 firmas de 10 MB para una sola orden.
+  const api = base({ enlaces: ENLACES });
+  const status = [];
+  for (let i = 0; i < 150; i++) {
+    const r = await pedir(api.subidas, { token: TOKEN, file_name: `f${i}.png`, content_type: "image/png", size: 10_000_000 });
+    status.push(r.status);
+    if (r.status === 429) assert.deepEqual(await r.json(), { ok: false, error: personaliza.MENSAJE_DEL_TOPE_DE_ARCHIVOS });
+  }
+  assert.deepEqual(status, [...Array(100).fill(201), ...Array(50).fill(429)], "100 firmas y el 101 en adelante, 429");
+  assert.equal(api.llamadas.filter((l) => l.que === "firma").length, 100, "ninguna firma después del tope");
+  assert.equal(api.llamadas.filter((l) => l.que === "site_intake_permitir_subida").length, 150, "cada pedido pregunta a la base");
+  assert.ok(!api.llamadas.some((l) => l.que === "otra"), "ni se lista la carpeta ni se toca otra cosa");
+});
+
+test("si la base dice que la orden ya no tiene permisos (otra pestaña, otra instancia de CBF u otro enlace de la orden), 429 sin firmar", async () => {
+  const api = base({ enlaces: ENLACES, permisos: { [ORDEN]: 100 } });
+  const r = await pedir(api.subidas, { token: TOKEN, ...ARCHIVO });
+  assert.equal(r.status, 429);
+  assert.ok(!api.llamadas.some((l) => l.que === "firma"));
+  const casi = base({ enlaces: ENLACES, permisos: { [ORDEN]: 99 } });
+  assert.equal((await pedir(casi.subidas, { token: TOKEN, ...ARCHIVO })).status, 201, "el permiso 100 todavía entra");
+});
+
+test("sin la respuesta del permiso (la base caída o una forma que no se esperaba) no se firma: 503", async () => {
+  const caida = base({ enlaces: ENLACES });
+  const r1 = await pedir(caida.subidas, { token: TOKEN_CAIDA, ...ARCHIVO });
+  assert.equal(r1.status, 503);
+  assert.equal((await r1.json()).link, "unavailable");
+  assert.ok(!caida.llamadas.some((l) => l.que === "firma"));
+  // Un permiso sin una orden con forma de uuid no firma: la carpeta del archivo sale de la base, nunca de otra parte.
+  const rara = base({ enlaces: { [TOKEN]: { ok: true, order_id: "../otra-carpeta" } } });
+  const r2 = await pedir(rara.subidas, { token: TOKEN, ...ARCHIVO });
+  assert.equal(r2.status, 503);
+  assert.ok(!rara.llamadas.some((l) => l.que === "firma"));
 });
 
 // ── La página ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

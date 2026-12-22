@@ -27,6 +27,7 @@ mkdirSync(CAPTURAS, { recursive: true });
 // ── Supabase falso ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const objetos = new Map();
 const envios = [];
+const permisos = [];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, HEAD, OPTIONS",
@@ -55,9 +56,13 @@ const servidor = createServer(async (req, res) => {
     envios.push({ p_token, p_intake });
     return json({ ok: true, order_id: ORDEN, intake_id: "intake-e2e" });
   }
-  if (u.pathname === "/storage/v1/object/list/site-intake-assets") {
-    const { prefix } = JSON.parse(cuerpo.toString());
-    return json([...objetos.keys()].filter((k) => k.startsWith(`${prefix}/`)).map((k) => ({ name: k.slice(prefix.length + 1) })));
+  // El permiso de cada subida lo cuenta la base por orden (sección 14 de la migración): del 1 al 100, ok; el 101, limit.
+  if (u.pathname === "/rest/v1/rpc/site_intake_permitir_subida") {
+    const { p_token } = JSON.parse(cuerpo.toString() || "{}");
+    if (p_token !== TOKEN) return json({ ok: false, error: "invalid" });
+    permisos.push(p_token);
+    if (permisos.length > 100) return json({ ok: false, error: "limit" });
+    return json({ ok: true, order_id: ORDEN, remaining: 100 - permisos.length });
   }
   const firma = "/storage/v1/object/upload/sign/site-intake-assets/";
   if (u.pathname.startsWith(firma) && req.method === "POST") {

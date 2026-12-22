@@ -1,6 +1,7 @@
 /**
  * HPY-224: lo que CBF hace en la base para el formulario de personalización (ver lib/personaliza.ts). Sólo servidor: usa el cliente de
- * servicio, que es el único que puede llamar `site_intake_open` / `site_intake_submit` y firmar en el bucket privado.
+ * servicio, que es el único que puede llamar `site_intake_open` / `site_intake_permitir_subida` / `site_intake_submit` y firmar en el
+ * bucket privado.
  *
  * En los registros nunca va el token, el formulario ni el prellenado (datos personales): sólo el código del error.
  */
@@ -8,7 +9,6 @@ import { supabase } from "@/lib/supabase";
 import {
   BUCKET_DEL_FORMULARIO,
   CAMPO_DEL_ERROR_DE_LA_BASE,
-  MAX_ARCHIVOS_POR_ORDEN,
   esEstadoDelEnlace,
   rutaDelArchivo,
   tokenDelEnlace,
@@ -84,29 +84,48 @@ export async function enviarFormulario(token: string, intake: FormularioDePerson
   }
 }
 
+export type PermisoDeSubida =
+  | { ok: true; orderId: string }
+  | { ok: false; estado: EstadoDelEnlace }
+  | { ok: false; tope: true };
+
+/**
+ * `site_intake_permitir_subida`: antes de firmar cada subida, la base revisa el enlace con las reglas de `site_intake_open` (inválido, de
+ * una cuenta en eliminación, usado, vencido o de una orden que ya pasó este paso) y cuenta el permiso bajo el candado de la orden: el 101
+ * se niega (`limit`) aunque ninguno se haya subido todavía, y dos enlaces de la misma orden comparten el tope. Cada respuesta `ok` gasta un
+ * permiso. Sin la función (antes de la migración) es «no válido», como en `site_intake_open`; cualquier otra falla, «no disponible», y no
+ * se firma.
+ */
+export async function permitirSubida(token: string): Promise<PermisoDeSubida> {
+  try {
+    const { data, error } = await supabase.rpc("site_intake_permitir_subida", { p_token: token });
+    if (error) return { ok: false, estado: estadoDeLaFalla("site_intake_permitir_subida", error.code) };
+    const r = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+    if (r.ok === true && typeof r.order_id === "string" && UUID.test(r.order_id)) return { ok: true, orderId: r.order_id };
+    if (r.ok === false && r.error === "limit") return { ok: false, tope: true };
+    if (r.ok === false && esEstadoDelEnlace(r.error)) return { ok: false, estado: r.error };
+    console.error("[CBF/personaliza] site_intake_permitir_subida respondió una forma que no se esperaba");
+    return { ok: false, estado: "unavailable" };
+  } catch (error) {
+    console.error("[CBF/personaliza] site_intake_permitir_subida no respondió:", error instanceof Error ? error.name : "error");
+    return { ok: false, estado: "unavailable" };
+  }
+}
+
 export type SubidaFirmada =
   | { ok: true; ruta: string; url: string }
-  | { ok: false; status: 429 | 503; error: string };
+  | { ok: false; status: 503; error: string };
 
 const SIN_FIRMA = "No pudimos preparar la subida del archivo. Intenta de nuevo en unos minutos.";
 
 /**
- * Una URL de subida de un solo uso para un archivo nuevo de la orden (`<orden>/<uuid>-<nombre>`). Antes cuenta lo que ya hay en la
- * carpeta de la orden: con el tope lleno, o sin poder contarlo, no se firma.
+ * Una URL de subida de un solo uso para un archivo nuevo de la orden (`<orden>/<uuid>-<nombre>`). Sólo después de su permiso
+ * (`permitirSubida`): la orden es la que respondió la base para el enlace, nunca una que mande el navegador.
  */
 export async function firmarSubida(orderId: string, nombre: string): Promise<SubidaFirmada> {
   try {
-    const bucket = supabase.storage.from(BUCKET_DEL_FORMULARIO);
-    const { data: existentes, error: errorAlContar } = await bucket.list(orderId, { limit: MAX_ARCHIVOS_POR_ORDEN });
-    if (errorAlContar || !Array.isArray(existentes)) {
-      console.error("[CBF/personaliza] No se pudieron contar los archivos de la orden");
-      return { ok: false, status: 503, error: SIN_FIRMA };
-    }
-    if (existentes.length >= MAX_ARCHIVOS_POR_ORDEN) {
-      return { ok: false, status: 429, error: "Ya subiste muchos archivos para este formulario. Envíalo con los que tienes y vemos lo demás en tu meet." };
-    }
     const ruta = rutaDelArchivo(orderId, nombre, crypto.randomUUID());
-    const { data, error } = await bucket.createSignedUploadUrl(ruta);
+    const { data, error } = await supabase.storage.from(BUCKET_DEL_FORMULARIO).createSignedUploadUrl(ruta);
     if (error || !data?.signedUrl) {
       console.error("[CBF/personaliza] No se pudo firmar la subida");
       return { ok: false, status: 503, error: SIN_FIRMA };
