@@ -1,0 +1,45 @@
+# HPY-224 · build de producción (next build desde .next vacío, next start -p 3241) con la base apuntando a 127.0.0.1:54409, donde no escucha nada: la base «no responde». Nada sale de la máquina.
+
+## GET /personaliza?t=<token con forma> — cabeceras
+HTTP/1.1 200 OK
+Referrer-Policy: no-referrer
+Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate
+cuerpo: No pudimos abrir tu formulario · Intentar de nuevo: 1 · meta referrer: <meta name="referrer" content="no-referrer"
+
+## GET /personaliza (sin token) — cabeceras
+HTTP/1.1 200 OK
+Referrer-Policy: no-referrer
+cuerpo: Este enlace no es válido
+
+## GET / y /plantillas — sin Referrer-Policy (sólo el formulario la cambia)
+/: HTTP/1.1 200 OK 
+/plantillas: HTTP/1.1 200 OK 
+
+## POST /api/personaliza/subidas con la base sin responder
+{"ok":false,"link":"unavailable","error":"No pudimos preparar la subida del archivo. Lo demás sigue aquí; vuelve a adjuntarlo en unos minutos."} → 503
+
+## POST /api/personaliza con la base sin responder
+{"ok":false,"link":"unavailable","error":"No pudimos enviar tu información. Lo que escribiste sigue aquí; inténtalo de nuevo en unos minutos."} → 503
+
+## POST /api/personaliza con U+0000 en la visión (no llega a la base)
+{"ok":false,"error":"Este campo tiene un carácter que no podemos guardar (pasa al pegar texto de un PDF o si un emoji quedó a medias). Vuelve a escribir esa parte.","fields":{"vision":"Este campo tiene un carácter que no podemos guardar (pasa al pegar texto de un PDF o si un emoji quedó a medias). Vuelve a escribir esa parte."}} → 422
+
+## POST /api/personaliza con medio emoji (\ud83c) en el nombre comercial
+{"ok":false,"error":"Este campo tiene un carácter que no podemos guardar (pasa al pegar texto de un PDF o si un emoji quedó a medias). Vuelve a escribir esa parte.","fields":{"business.company_name":"Este campo tiene un carácter que no podemos guardar (pasa al pegar texto de un PDF o si un emoji quedó a medias). Vuelve a escribir esa parte."}} → 422
+
+## GET /personaliza?t=<42 caracteres y %00> — «no válido» sin preguntar a la base
+200 · Este enlace no es válido
+
+## El factory sin la llave interna
+{"ok":false,"error":"unauthorized"} → 401
+
+## Registros del servidor durante estas peticiones (sin el token: 0 coincidencias)
+Sitio no encontrado para dominio: 127.0.0.1
+[CBF/personaliza] site_intake_open falló — code: 
+Sitio no encontrado para dominio: 127.0.0.1
+[CBF/personaliza] site_intake_permitir_subida falló — code: 
+[CBF/personaliza] site_intake_open falló — code: 
+token en los registros: 0
+
+## .next/static (lo que llega al navegador): la llave ficticia, SUPABASE_SERVICE_ROLE_KEY, site_intake_*, createSignedUploadUrl o createSignedUrls
+coincidencias: 0
