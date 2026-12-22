@@ -30,3 +30,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: pnpm test:site-runtime
         run: pnpm test:site-runtime
+      # HPY-224: el formulario de personalización (/personaliza) y el precio del landing sin promo ni setup.
+      - name: pnpm test:personaliza
+        run: pnpm test:personaliza
