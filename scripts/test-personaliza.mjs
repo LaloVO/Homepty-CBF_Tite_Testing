@@ -342,6 +342,40 @@ for (const [nombre, cambios, campo, deLaFuncion] of INVALIDOS) {
   });
 }
 
+// Lo que Postgres no puede guardar (revisión independiente, hallazgo 5): con el SQL real, U+0000 en jsonb responde 22P05 y un sustituto
+// UTF-16 suelto, 22P02 (contrato-pg.mjs). Si llegara a la base, la persona vería un 503 en cada intento, también con un enlace nuevo.
+const NO_GUARDABLES = [
+  ["U+0000 en la visión (al pegar de un PDF)", { vision: "Quiero un sitio elegante\u0000 para mis casas en Saltillo y Monterrey." }, "vision"],
+  ["medio emoji (un sustituto alto suelto) en la visión", { vision: "Quiero un sitio elegante \ud83c para mis casas en Saltillo." }, "vision"],
+  ["medio emoji (un sustituto bajo suelto) en el nombre comercial", { negocio: { ...pantalla().negocio, company_name: "Inmobiliaria \udfe0 Ruiz" } }, "business.company_name"],
+  ["U+0000 en los servicios", { negocio: { ...pantalla().negocio, services: "Venta\u0000 y renta" } }, "business.services"],
+  ["U+0000 en el nombre de contacto", { contacto: { ...pantalla().contacto, name: "Ruth\u0000 Ruiz" } }, "contact.name"],
+  ["medio emoji en la disponibilidad", { disponibilidad: "Martes \ud83d" }, "meet.availability"],
+  ["U+0000 en un enlace de referencia", { enlaces: ["https://pinterest.com/inmo\u0000ruiz"] }, "brand.reference_urls"],
+  ["U+0000 en el sitio actual", { sitio: "www.inmo\u0000ruiz.mx" }, "brand.website"],
+];
+
+for (const [nombre, cambios, campo] of NO_GUARDABLES) {
+  test(`422 en ${campo} con ${nombre}, sin tocar la base (Postgres no lo guarda)`, async () => {
+    const api = base({ enlaces: ENLACES, existentes: [LOGO, REFERENCIA] });
+    const respuesta = await pedir(api.enviar, { token: TOKEN, intake: intakeDe(cambios) });
+    assert.equal(respuesta.status, 422);
+    const { fields } = await respuesta.json();
+    assert.equal(fields[campo], personaliza.MENSAJES.caracteres, JSON.stringify(fields));
+    assert.deepEqual(api.llamadas, [], "no llega a la base: ahí sería un 503 sin salida");
+  });
+}
+
+test("un emoji completo sí se guarda, en cualquier texto: sólo se rechaza el sustituto sin su pareja", async () => {
+  const api = base({ enlaces: ENLACES, existentes: [LOGO, REFERENCIA] });
+  const cambios = { negocio: { ...pantalla().negocio, company_name: "Casa 🏠 Norte" }, vision: "Quiero un sitio 🏡 claro para mis rentas en Mérida 🌴." };
+  const respuesta = await pedir(api.enviar, { token: TOKEN, intake: intakeDe(cambios) });
+  assert.equal(respuesta.status, 200);
+  const { p_intake } = api.llamadas.find((l) => l.que === "site_intake_submit").cuerpo;
+  assert.equal(p_intake.business.company_name, "Casa 🏠 Norte");
+  assert.equal(p_intake.vision, "Quiero un sitio 🏡 claro para mis rentas en Mérida 🌴.");
+});
+
 test("un correo sin dominio se marca en contact.email (la función no lo revisa; CBF sí, para que el ARM pueda escribirle)", async () => {
   const api = base({ enlaces: ENLACES });
   const respuesta = await pedir(api.enviar, { token: TOKEN, intake: intakeDe({ contacto: { ...pantalla().contacto, email: "ruth@ejemplo" } }) });
@@ -598,7 +632,7 @@ function pagina(opciones) {
 const DATOS_PERSONALES = ["Ruth", "ruth@ejemplo.mx", "844 123 4567", "Inmobiliaria Ruiz", "Saltillo", "Valuación"];
 
 test("/personaliza sin token o con uno que no tiene forma: «no es válido», el botón a Mi sitio y ninguna llamada a la base", async () => {
-  for (const t of [undefined, "", "abc", ["a".repeat(43), "b".repeat(43)], "x".repeat(201)]) {
+  for (const t of [undefined, "", "abc", ["a".repeat(43), "b".repeat(43)], "x".repeat(201), `${"a".repeat(42)}\u0000`, `${"a".repeat(42)}\ud83c`]) {
     const p = pagina({ enlaces: ENLACES });
     const html = await p.abrir(t);
     assert.match(html, /Este enlace no es válido/, JSON.stringify(t));
@@ -679,6 +713,9 @@ test("el token del enlace: de 32 a 200 caracteres, como private.site_intake_link
   assert.equal(personaliza.tokenDelEnlace("a".repeat(201)), null);
   assert.equal(personaliza.tokenDelEnlace("🔑".repeat(32)), "🔑".repeat(32), "32 caracteres aunque sean 64 unidades UTF-16");
   assert.equal(personaliza.tokenDelEnlace(["a".repeat(40)]), null);
+  // `?t=%00…` llega como U+0000: un enlace así no puede existir (Postgres no lo lee) y es «no válido», no un 503 «no pudimos abrir».
+  assert.equal(personaliza.tokenDelEnlace(`${"a".repeat(40)}\u0000`), null);
+  assert.equal(personaliza.tokenDelEnlace(`${"a".repeat(40)}\udfe0`), null);
 });
 
 test("en los registros de todas estas pruebas no quedó ningún token ni dato personal", () => {

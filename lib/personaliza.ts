@@ -53,9 +53,18 @@ const RUTA_DE_ALGUNA_ORDEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 /** `length()` de PostgreSQL cuenta caracteres, no unidades UTF-16: un emoji es 1 allá y 2 en `String.length`. */
 const largo = (texto: string) => [...texto].length;
 
-/** Lo que acepta `private.site_intake_link_for`: de 32 a 200 caracteres. Otra cosa no llega a la base. */
+/**
+ * Lo que Postgres no puede guardar: U+0000 (jsonb responde 22P05 y `text` no lo admite) y medio emoji, un sustituto UTF-16 sin su pareja
+ * (22P02). Pasa al pegar texto de un PDF o al cortarse un emoji. Sin esto la persona recibía un 503 en cada intento, también con un enlace
+ * nuevo, porque el carácter seguía en su texto (revisión independiente de CBF, hallazgo 5). Se recorre por puntos de código, como `largo`:
+ * un sustituto suelto sale como un elemento de longitud 1 entre U+D800 y U+DFFF (así funciona también sin `isWellFormed`, que Safari no
+ * tiene antes de 16.4). Un emoji completo sí se guarda.
+ */
+const guardable = (texto: string) => [...texto].every((c) => c !== "\u0000" && !(c.length === 1 && c >= "\uD800" && c <= "\uDFFF"));
+
+/** Lo que acepta `private.site_intake_link_for`: de 32 a 200 caracteres que Postgres pueda leer. Otra cosa no llega a la base. */
 export function tokenDelEnlace(valor: unknown): string | null {
-  if (typeof valor !== "string") return null;
+  if (typeof valor !== "string" || !guardable(valor)) return null;
   const n = largo(valor);
   return n >= 32 && n <= 200 ? valor : null;
 }
@@ -187,12 +196,14 @@ export const MENSAJES = {
   phone: "El teléfono puede tener hasta 40 caracteres.",
   whatsapp: "El WhatsApp puede tener hasta 40 caracteres.",
   availability: "Tu disponibilidad puede tener hasta 1,000 caracteres.",
+  caracteres: "Este campo tiene un carácter que no podemos guardar (pasa al pegar texto de un PDF o si un emoji quedó a medias). Vuelve a escribir esa parte.",
 } as const;
 
 /** Texto opcional: se recorta; vacío no se manda (la función lo vuelve NULL igual) y más largo que su columna es un error, no un corte. */
 function opcional(max: number, mensaje: string) {
   return z
     .string({ error: mensaje })
+    .refine(guardable, { error: MENSAJES.caracteres })
     .trim()
     .refine((s) => largo(s) <= max, { error: mensaje })
     .transform((s) => s || undefined)
@@ -202,6 +213,7 @@ function opcional(max: number, mensaje: string) {
 function obligatorio(min: number, max: number, mensaje: string) {
   return z
     .string({ error: mensaje })
+    .refine(guardable, { error: MENSAJES.caracteres })
     .trim()
     .refine((s) => largo(s) >= min && largo(s) <= max, { error: mensaje });
 }
@@ -229,9 +241,10 @@ export const esquemaDelFormulario = z.object(
             .default([]),
           reference_urls: z
             .array(
-              z.string({ error: MENSAJES.reference_urls }).refine((u) => u.startsWith("https://") && largo(u) <= 500, {
-                error: MENSAJES.reference_urls,
-              }),
+              z
+                .string({ error: MENSAJES.reference_urls })
+                .refine(guardable, { error: MENSAJES.caracteres })
+                .refine((u) => u.startsWith("https://") && largo(u) <= 500, { error: MENSAJES.reference_urls }),
               { error: MENSAJES.reference_urls },
             )
             .max(MAX_REFERENCIAS, { error: MENSAJES.reference_urls })
