@@ -43,7 +43,7 @@ export default function Header() {
             Contacto
           </a>
           <Button asChild>
-            <a href="https://app.homepty.com/my-site">Contratar sitio</a>
+            <a href="https://app.homepty.com/my-site">Crear mi appweb</a>
           </Button>
         </nav>
 
@@ -92,7 +92,7 @@ export default function Header() {
               Contacto
             </a>
             <Button className="w-full mt-2" asChild>
-              <a href="https://app.homepty.com/my-site" onClick={() => setIsMobileMenuOpen(false)}>Contratar sitio</a>
+              <a href="https://app.homepty.com/my-site" onClick={() => setIsMobileMenuOpen(false)}>Crear mi appweb</a>
             </Button>
           </nav>
         </motion.div>

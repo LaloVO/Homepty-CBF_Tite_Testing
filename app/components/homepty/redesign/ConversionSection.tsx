@@ -1,3 +1,5 @@
+import { CREAR_APPWEB_URL, PRECIO_AGENCIA, PRECIO_ASESOR } from "./PlanPrice";
+
 export default function ConversionSection() {
   return (
     <section className="cta-section">
@@ -12,7 +14,11 @@ export default function ConversionSection() {
               "Una presencia digital que puede empezar con inventario y captación, y crecer hacia data, seguimiento, IA y automatización sin perder tu marca."
             }
           </p>
-          <a href="https://app.homepty.com/" className="btn-primary">
+          <p className="cta-price">
+            <strong>{`Desde ${PRECIO_ASESOR} al mes, con tu sitio incluido.`}</strong>
+            {` Plan Agencia: ${PRECIO_AGENCIA} al mes.`}
+          </p>
+          <a href={CREAR_APPWEB_URL} className="btn-primary">
             {"Crear mi appweb "}
             <svg
               className="btn-icon"

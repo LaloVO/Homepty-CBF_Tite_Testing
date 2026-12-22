@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Mail, MapPin } from "lucide-react";
 
 export default function Footer() {
@@ -17,9 +18,9 @@ export default function Footer() {
             <h4 className="font-semibold mb-4">Links</h4>
             <ul className="space-y-3 text-background/70">
               <li>
-                <a href="#pricing" className="hover:text-background transition-colors">
+                <Link href="/#precio" className="hover:text-background transition-colors">
                   Planes
-                </a>
+                </Link>
               </li>
               <li>
                 <a href="https://homepty.com/terminos" target="_blank" rel="noopener noreferrer" className="hover:text-background transition-colors">

@@ -7,6 +7,7 @@ import InfrastructureSection from "./InfrastructureSection";
 import ComplianceSection from "./ComplianceSection";
 import ConversionSection from "./ConversionSection";
 import PageMotion from "./PageMotion";
+import { CREAR_APPWEB_URL } from "./PlanPrice";
 
 const manrope = Manrope({
   subsets: ["latin"],
@@ -43,7 +44,7 @@ export default function SitesLanding() {
               <Link href="/plantillas">{"Plantillas"}</Link>
               <a href="https://homepty.com/whyus">{"Nosotros"}</a>
             </div>
-            <a className="nav-cta" href="https://app.homepty.com/">
+            <a className="nav-cta" href={CREAR_APPWEB_URL}>
               {"Crear mi appweb"}
             </a>
             <details className="nav-mobile">
@@ -54,7 +55,7 @@ export default function SitesLanding() {
               <div className="nav-mobile-panel">
                 <Link href="/plantillas">{"Plantillas"}</Link>
                 <a href="https://homepty.com/whyus">{"Nosotros"}</a>
-                <a href="https://app.homepty.com/">{"Crear mi appweb"}</a>
+                <a href={CREAR_APPWEB_URL}>{"Crear mi appweb"}</a>
               </div>
             </details>
           </nav>
