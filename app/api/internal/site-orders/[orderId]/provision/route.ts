@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { hasInternalCredential } from "@/lib/internal-auth";
+import { cuentaDelSitioEliminada } from "@/lib/site-owner";
 import { supabase } from "@/lib/supabase";
 
 function generateCbfApiKey() {
@@ -15,12 +16,28 @@ export async function POST(
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
   const { orderId } = await params;
-  const { data: order } = await supabase
+  // Hay dos llaves entre site_orders y project_intakes (site_orders.project_intake_id y project_intakes.site_order_id): sin decir cuál,
+  // PostgREST responde PGRST201 y, como el error no se leía, esta ruta respondía 404 a toda orden. El intake es el que la orden apunta,
+  // como en el factory.
+  const { data: order, error: errorAlLeer } = await supabase
     .from("site_orders")
-    .select("*, project_intakes(company_name, vision_brief)")
+    .select("*, project_intakes!site_orders_project_intake_fkey(company_name, vision_brief)")
     .eq("id", orderId)
     .maybeSingle();
+  // Una orden que no se pudo leer no es una que no existe: el 404 dice «no existe (o su cuenta está en eliminación)», como en el factory.
+  if (errorAlLeer) return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });
   if (!order) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });
+  // HPY-216 (lo que alguien borró deja de usarse): no se crea el sitio de una cuenta en eliminación ni se entrega la llave del que ya
+  // tiene (su sitio tampoco se sirve); la orden responde como una que no existe, antes de decir nada más de ella, con el mismo criterio
+  // que el factory. Si la base no lo puede decir, no se provisiona (falla cerrado). Restaurada la cuenta, se provisiona como siempre.
+  let eliminada: boolean;
+  try {
+    eliminada = await cuentaDelSitioEliminada(order.purchaser_user_id);
+  } catch (errorDeLaCuenta) {
+    console.error("[CBF/provision] No se pudo saber si la cuenta de la orden está en eliminación:", (errorDeLaCuenta as Error).message);
+    return NextResponse.json({ ok: false, error: "account_status_unavailable" }, { status: 503 });
+  }
+  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });
   if (!["paid", "comped"].includes(order.payment_status)) {
     return NextResponse.json({ ok: false, error: "order_not_paid" }, { status: 409 });
   }

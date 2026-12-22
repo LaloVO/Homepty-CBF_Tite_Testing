@@ -245,7 +245,7 @@ const SIN_SITIO_QUE_ADMITIR = new Map([
   ["app/api/cbf/health/route.ts", "sólo comprueba que la base y las llaves responden"],
   ["lib/site-keys.ts", "busca la llave por su huella y anota su uso; admitir el sitio lo deciden lib/auth.ts y la ruta de track"],
   ["middleware.ts", "traduce un dominio verificado a su subdominio; no pinta nada (la ruta /sites/ de src/app no está en el build)"],
-  ["app/api/internal/site-orders/[orderId]/provision/route.ts", "crea el sitio de una orden pagada (credencial interna)"],
+  ["app/api/internal/site-orders/[orderId]/provision/route.ts", "crea el sitio de una orden pagada (credencial interna); el de una cuenta en eliminación no (como el factory: scripts/test-personaliza.mjs)"],
   ["src/app/api/cbf/admin/add-custom-domain/route.ts", "administración con llave interna (fuera del build)"],
   ["src/app/api/cbf/admin/verify-domain/route.ts", "administración con llave interna (fuera del build)"],
 ]);

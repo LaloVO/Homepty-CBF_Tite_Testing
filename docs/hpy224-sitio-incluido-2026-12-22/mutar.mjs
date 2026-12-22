@@ -9,7 +9,7 @@
  * Con PG_PRUEBA_URL (un Postgres local) y MIGRACION (la ruta de la migración de la Suite) corre también los mutantes del contrato.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const raiz = new URL("../../", import.meta.url);
 const leer = (archivo) => readFileSync(new URL(archivo, raiz), "utf8");
@@ -18,6 +18,30 @@ const deHead = (archivo) => execFileSync("git", ["show", `HEAD:${archivo}`], { c
 const PRUEBAS = ["--test", "scripts/test-personaliza.mjs", "scripts/test-personaliza-formulario.mjs", "scripts/test-landing-precio.mjs"];
 /** Lo que los mutantes tocan: tiene que estar sin cambios antes de empezar y quedar igual al terminar. */
 const MUTABLES = ["app", "lib", "scripts", ".github", "next.config.ts", "package.json"];
+
+// Las rutas hermanas del factory y las líneas de la revisión de la cuenta que comparten con él (HPY-216).
+const AVANCE = "app/api/internal/site-orders/[orderId]/progress/route.ts";
+const APROBACION = "app/api/internal/site-orders/[orderId]/release-approval/route.ts";
+const PROVISION = "app/api/internal/site-orders/[orderId]/provision/route.ts";
+const SI_ELIMINADA = '  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n';
+const SIN_SABER = '    return NextResponse.json({ ok: false, error: "account_status_unavailable" }, { status: 503 });\n';
+const SIN_LEER = '  if (errorAlLeer) return NextResponse.json({ ok: false, error: "query_failed" }, { status: 500 });\n';
+const PREGUNTA = "cuentaDelSitioEliminada(order.purchaser_user_id)";
+/** Una ruta interna nueva de la orden que la lee sin preguntar por su cuenta (la carpeta `notas/` no existe: se crea y se borra). */
+const RUTA_NUEVA_SIN_LA_CUENTA = [
+  'import { NextResponse } from "next/server";',
+  'import { hasInternalCredential } from "@/lib/internal-auth";',
+  'import { supabase } from "@/lib/supabase";',
+  "",
+  "export async function GET(request: Request, { params }: { params: Promise<{ orderId: string }> }) {",
+  '  if (!hasInternalCredential(request, "CBF_FACTORY_READ_KEY")) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });',
+  "  const { orderId } = await params;",
+  '  const { data: order } = await supabase.from("site_orders").select("id, site_manifest").eq("id", orderId).maybeSingle();',
+  '  if (!order) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });',
+  "  return NextResponse.json({ ok: true, site_manifest: order.site_manifest });",
+  "}",
+  "",
+].join("\n");
 
 /** Cada edición: [archivo, texto que tiene que estar exactamente una vez, por qué se cambia] o [archivo, null, contenido nuevo]. */
 const MUTANTES = [
@@ -123,6 +147,46 @@ const MUTANTES = [
     ["app/api/internal/site-orders/[orderId]/factory/route.ts", '  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n', ""],
     ["app/api/internal/site-orders/[orderId]/factory/route.ts", '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n', '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n'],
   ]],
+  // Las rutas hermanas del factory (pendiente que dejó la revisión 1): de una cuenta en eliminación nada avanza (progress), nada se
+  // aprueba (release-approval) y nada se publica (provision), con el criterio y las respuestas del factory.
+  ["G1", "el avance no revisa si la cuenta está en eliminación (guarda el manifiesto y el QA de su sitio)", [[AVANCE, SI_ELIMINADA, ""]]],
+  ["G2", "sin saber si la cuenta está en eliminación, el avance se guarda igual (falla abierto)", [[AVANCE, SIN_SABER, "    eliminada = false;\n"]]],
+  ["G3", "el avance pregunta por el sujeto del sitio y no por quien contrató el plan", [
+    [AVANCE, '.select("purchaser_user_id, payment_status, fulfillment_status")', '.select("subject_id, payment_status, fulfillment_status")'],
+    [AVANCE, PREGUNTA, "cuentaDelSitioEliminada(order.subject_id)"],
+  ]],
+  ["G4", "el avance no pide purchaser_user_id (cuentaDelSitioEliminada no tiene por quién preguntar y dice que no)", [[AVANCE, '.select("purchaser_user_id, payment_status, fulfillment_status")', '.select("payment_status, fulfillment_status")']]],
+  ["G5", "el avance revisa la cuenta después del pago y de la transición (una orden de una cuenta en eliminación dice que existe)", [
+    [AVANCE, SI_ELIMINADA, ""],
+    [AVANCE, '    return NextResponse.json({ ok: false, error: "invalid_transition" }, { status: 409 });\n  }\n', `    return NextResponse.json({ ok: false, error: "invalid_transition" }, { status: 409 });\n  }\n${SI_ELIMINADA}`],
+  ]],
+  ["G6", "el avance trata una orden que no pudo leer como una que no existe (404 y no 500)", [[AVANCE, SIN_LEER, ""]]],
+  ["A1", "la aprobación no revisa si la cuenta está en eliminación (aprueba publicar su sitio)", [[APROBACION, SI_ELIMINADA, ""]]],
+  ["A2", "sin saber si la cuenta está en eliminación, la aprobación se guarda igual (falla abierto)", [[APROBACION, SIN_SABER, "    eliminada = false;\n"]]],
+  ["A3", "la aprobación pregunta por el sujeto del sitio y no por quien contrató el plan", [
+    [APROBACION, '.select("purchaser_user_id, payment_status, fulfillment_status, site_manifest, qa_report")', '.select("subject_id, payment_status, fulfillment_status, site_manifest, qa_report")'],
+    [APROBACION, PREGUNTA, "cuentaDelSitioEliminada(order.subject_id)"],
+  ]],
+  ["A4", "la aprobación no pide purchaser_user_id (cuentaDelSitioEliminada no tiene por quién preguntar y dice que no)", [[APROBACION, '.select("purchaser_user_id, payment_status, fulfillment_status, site_manifest, qa_report")', '.select("payment_status, fulfillment_status, site_manifest, qa_report")']]],
+  ["A5", "la aprobación revisa la cuenta después de si está lista y de su evidencia (una orden de una cuenta en eliminación dice que existe)", [
+    [APROBACION, SI_ELIMINADA, ""],
+    [APROBACION, '    return NextResponse.json({ ok: false, error: "release_evidence_required" }, { status: 409 });\n  }\n', `    return NextResponse.json({ ok: false, error: "release_evidence_required" }, { status: 409 });\n  }\n${SI_ELIMINADA}`],
+  ]],
+  ["A6", "la aprobación trata una orden que no pudo leer como una que no existe (404 y no 500)", [[APROBACION, SIN_LEER, ""]]],
+  ["D1", "provision no revisa si la cuenta está en eliminación (crea su sitio con una llave nueva)", [[PROVISION, SI_ELIMINADA, ""]]],
+  ["D2", "sin saber si la cuenta está en eliminación, provision crea el sitio igual (falla abierto)", [[PROVISION, SIN_SABER, "    eliminada = false;\n"]]],
+  ["D3", "provision pregunta por el sujeto del sitio y no por quien contrató el plan", [[PROVISION, PREGUNTA, "cuentaDelSitioEliminada(order.subject_id)"]]],
+  ["D4", "provision revisa la cuenta después del pago y de la aprobación (una orden de una cuenta en eliminación dice que existe)", [
+    [PROVISION, SI_ELIMINADA, ""],
+    [PROVISION, '    return NextResponse.json({ ok: false, error: "release_not_approved" }, { status: 409 });\n  }\n', `    return NextResponse.json({ ok: false, error: "release_not_approved" }, { status: 409 });\n  }\n${SI_ELIMINADA}`],
+  ]],
+  ["D5", "provision revisa la cuenta después de entregar la llave del sitio que ya tiene", [
+    [PROVISION, SI_ELIMINADA, ""],
+    [PROVISION, "  if (!order.subject_id || !order.factory_slug) {\n", `${SI_ELIMINADA}  if (!order.subject_id || !order.factory_slug) {\n`],
+  ]],
+  ["D6", "provision vuelve a embeber el intake sin la llave (el PGRST201 de las dos relaciones: ninguna orden se provisiona)", [[PROVISION, "project_intakes!site_orders_project_intake_fkey(company_name, vision_brief)", "project_intakes(company_name, vision_brief)"]]],
+  ["D7", "provision trata una orden que no pudo leer como una que no existe (404 y no 500)", [[PROVISION, SIN_LEER, ""]]],
+  ["O1", "una ruta interna nueva lee la orden sin preguntar por su cuenta", [["app/api/internal/site-orders/[orderId]/notas/route.ts", null, RUTA_NUEVA_SIN_LA_CUENTA]]],
   // Hallazgo 6 de la revisión: la cabecera Referrer-Policy de /personaliza (el <meta> llega tarde para las hojas, precargas y scripts).
   ["R1", "/personaliza sin la cabecera Referrer-Policy", [["next.config.ts", '      {\n        source: "/personaliza",\n        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],\n      },\n', ""]]],
   ["R2", "la cabecera deja el Referer dentro del mismo sitio (con el token)", [["next.config.ts", '{ key: "Referrer-Policy", value: "no-referrer" }', '{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }']]],
@@ -148,9 +212,18 @@ const MUTANTES_DEL_CONTRATO = [
 
 function aplicar(ediciones) {
   const tocados = new Map();
+  const carpetasNuevas = [];
   for (const [archivo, buscar, reemplazo] of ediciones) {
     if (!tocados.has(archivo)) tocados.set(archivo, existsSync(new URL(archivo, raiz)) ? deHead(archivo) : null);
     if (buscar === null) {
+      // Un archivo en una carpeta que no existe (una ruta nueva): se crea la carpeta y al terminar se borra con lo que tenga.
+      const carpeta = new URL(".", new URL(archivo, raiz));
+      let primeraNueva = null;
+      for (let c = carpeta; !existsSync(c); c = new URL("..", c)) primeraNueva = c;
+      if (primeraNueva) {
+        mkdirSync(carpeta, { recursive: true });
+        carpetasNuevas.push(primeraNueva);
+      }
       escribir(archivo, reemplazo);
       continue;
     }
@@ -164,6 +237,7 @@ function aplicar(ediciones) {
       if (original === null) rmSync(new URL(archivo, raiz));
       else escribir(archivo, original);
     }
+    for (const carpeta of carpetasNuevas) rmSync(carpeta, { recursive: true });
   };
 }
 

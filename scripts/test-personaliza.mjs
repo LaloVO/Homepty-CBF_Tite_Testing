@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
@@ -7,6 +7,7 @@ import {
   ENLACES, ORDEN, OTRA_ORDEN, PRELLENADO, PROYECTO, TOKEN, TOKEN_CAIDA, TOKEN_USADO, TOKEN_VENCIDO,
   base, comoLaFuncion, delMismoReino, json, loadModule, pedir, personaliza, plantillas, registros,
 } from "./personaliza-falso.mjs";
+import { postgrestFalso } from "./postgrest-falso.mjs";
 
 const require = createRequire(import.meta.url);
 const { NextResponse } = require("next/server");
@@ -714,4 +715,291 @@ test("sin la llave del factory no se lee nada", async () => {
   const f = factory({ intake: INTAKE_DEL_FORMULARIO });
   assert.equal((await f.leer("Bearer otra")).status, 401);
   assert.deepEqual(f.llamadas, []);
+});
+
+// ── Las rutas hermanas del factory: el avance, la aprobación y la provisión de la misma orden ─────────────────────────────────────
+/*
+ * Después del factory, la misma orden pasa por tres rutas internas más: el factory reporta su avance (`PATCH …/progress`: designing,
+ * ready_local con su manifiesto y su QA, o blocked), un operador aprueba la publicación (`POST …/release-approval`) y `POST …/provision`
+ * crea el sitio activo con su llave de CBF (o entrega la del que ya tiene) para configurar el frontend publicado. HPY-216 (lo que alguien
+ * borró deja de usarse): de una cuenta en eliminación nada avanza, nada se aprueba y nada se publica. Cada ruta responde como el factory
+ * (404 `order_not_found`, lo mismo que una orden que no existe, antes de decir nada más de ella; 503 `account_status_unavailable` si la
+ * base no lo puede decir) y no escribe nada; restaurada la cuenta, cada una hace lo de siempre. Antes, ninguna de las tres preguntaba.
+ *
+ * La base de mentira lee como PostgREST (scripts/postgrest-falso.mjs: sólo las columnas que pide cada `select`; si una ruta deja de pedir
+ * `purchaser_user_id`, `cuentaDelSitioEliminada` no tiene por quién preguntar y dice que no), con el PGRST201 de las dos llaves entre
+ * site_orders y project_intakes, y anota cada escritura. `cuenta`, como en el factory: `viva`, `eliminada` o `sin_respuesta`.
+ */
+const ORGANIZACION_DE_LA_ORDEN = "0a0b0c0d-0000-4000-8000-00000000f1a0";
+const AGENTE_DE_LA_ORGANIZACION = "7a1b2c3d-0000-4000-8000-0000000a6e01";
+const MIEMBRO_DE_LA_ORGANIZACION = "7a1b2c3d-0000-4000-8000-0000000a6e02";
+const OPERADOR = "5e1e5e1e-0000-4000-8000-0000000000e1";
+const SITIO_NUEVO = "51e51e00-0000-4000-8000-00000000a1a1";
+const SITIO_EXISTENTE = "51e51e00-0000-4000-8000-00000000e015";
+const LLAVE_DEL_SITIO_EXISTENTE = `cbf_live_${"e".repeat(43)}`;
+const LLAVES_INTERNAS = { CBF_FACTORY_STATUS_KEY: "llave-del-avance", CBF_PROVISION_KEY: "llave-de-la-provision" };
+const VISION_DEL_INTAKE = "Un sitio elegante para mis casas en Saltillo y Monterrey.";
+
+function rutasDeLaOrden({ cuenta = "viva", orden = {}, fallaLectura = false } = {}) {
+  const llamadas = [];
+  const escrituras = [];
+  const fila = {
+    id: ORDEN, purchaser_user_id: QUIEN_CONTRATO, subject_type: "user", subject_id: QUIEN_CONTRATO, requested_organization_name: null,
+    required_plan_id: "asesor", payment_status: "paid", fulfillment_status: "release_approved", project_intake_id: "i-1",
+    factory_slug: "inmobiliaria-ruiz", site_manifest: { product_shell: "asesor" }, qa_report: { aprobado: true }, user_site_id: null,
+    blocked_reason: null, ...orden,
+  };
+  const tablas = {
+    site_orders: [fila],
+    user_sites: fila.user_site_id ? [{ id: fila.user_site_id, site_order_id: ORDEN, cbf_api_key: LLAVE_DEL_SITIO_EXISTENTE }] : [],
+    usuarios: [{ id: AGENTE_DE_LA_ORGANIZACION, managed_by_org_id: ORGANIZACION_DE_LA_ORDEN }],
+    organization_members: [
+      { organization_id: ORGANIZACION_DE_LA_ORDEN, user_id: QUIEN_CONTRATO, role: "owner" },
+      { organization_id: ORGANIZACION_DE_LA_ORDEN, user_id: MIEMBRO_DE_LA_ORGANIZACION, role: "member" },
+    ],
+  };
+  const leer = postgrestFalso({
+    tablas,
+    embebidos: { site_orders: { project_intakes: () => ({ company_name: "Inmobiliaria Ruiz", vision_brief: VISION_DEL_INTAKE }) } },
+  });
+  const client = createClient(PROYECTO, "llave-de-servicio-de-prueba", {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async (url, init = {}) => {
+      const u = new URL(String(url));
+      const metodo = (init.method ?? "GET").toUpperCase();
+      const tabla = u.pathname.split("/").at(-1);
+      const cuerpo = typeof init.body === "string" && init.body ? JSON.parse(init.body) : undefined;
+      // `usuario_eliminado` de la Suite (HPY-216): la cuenta está en `cuentas_en_eliminacion` (desde su día 0, y después del 90).
+      if (u.pathname === "/rest/v1/rpc/usuario_eliminado") {
+        llamadas.push({ que: "usuario_eliminado", p_user: cuerpo.p_user });
+        if (cuenta === "sin_respuesta") return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
+        return json(cuenta === "eliminada" && cuerpo.p_user === QUIEN_CONTRATO);
+      }
+      if (metodo === "GET") {
+        const select = u.searchParams.get("select") ?? "*";
+        llamadas.push({ que: "leer", tabla, select });
+        if (tabla === "site_orders" && fallaLectura) return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
+        if (tabla === "site_orders" && /project_intakes\(/.test(select)) {
+          return json({ code: "PGRST201", message: "Could not embed because more than one relationship was found for 'site_orders' and 'project_intakes'" }, 300);
+        }
+        return leer(url, init);
+      }
+      escrituras.push({ escritura: `${metodo} ${tabla}`, filtros: Object.fromEntries(u.searchParams), cuerpo });
+      if (metodo === "POST" && tabla === "user_sites") return json({ id: SITIO_NUEVO }, 201);
+      return new Response(null, { status: metodo === "POST" ? 201 : 204 });
+    } },
+  });
+  const supabaseDePrueba = { supabase: client, supabaseUrl: PROYECTO };
+  const dependencias = {
+    "next/server": { NextResponse },
+    // Cada ruta con su llave: el avance es del factory (CBF_FACTORY_STATUS_KEY); aprobar y provisionar, de quien publica (CBF_PROVISION_KEY).
+    "@/lib/internal-auth": {
+      hasInternalCredential: (request, credencial) => request.headers.get("authorization") === `Bearer ${LLAVES_INTERNAS[credencial]}`,
+    },
+    "@/lib/site-owner": loadModule("lib/site-owner.ts", { "./supabase": supabaseDePrueba }),
+    "@/lib/supabase": supabaseDePrueba,
+  };
+  const ruta = (nombre) => loadModule(`app/api/internal/site-orders/[orderId]/${nombre}/route.ts`, dependencias);
+  const pedirA = (handler, nombre, metodo, credencial, { cuerpo, orderId = ORDEN, llave = LLAVES_INTERNAS[credencial] } = {}) => handler(
+    new Request(`https://sites.homepty.com/api/internal/site-orders/${orderId}/${nombre}`, {
+      method: metodo,
+      headers: { authorization: `Bearer ${llave}`, "Content-Type": "application/json" },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    }),
+    { params: Promise.resolve({ orderId }) },
+  );
+  return {
+    llamadas,
+    escrituras,
+    avanzar: (cuerpo, opciones) => pedirA(ruta("progress").PATCH, "progress", "PATCH", "CBF_FACTORY_STATUS_KEY", { ...opciones, cuerpo }),
+    aprobar: (cuerpo, opciones) => pedirA(ruta("release-approval").POST, "release-approval", "POST", "CBF_PROVISION_KEY", { ...opciones, cuerpo }),
+    provisionar: (opciones) => pedirA(ruta("provision").POST, "provision", "POST", "CBF_PROVISION_KEY", opciones),
+  };
+}
+const leida = async (respuesta) => ({ status: respuesta.status, cuerpo: await respuesta.json() });
+const preguntasPorLaCuenta = (r) => r.llamadas.filter((l) => l.que === "usuario_eliminado");
+const SOLO_QUIEN_CONTRATO = [{ que: "usuario_eliminado", p_user: QUIEN_CONTRATO }];
+const AVANCE = {
+  status: "ready_local", factory_slug: "inmobiliaria-ruiz",
+  site_manifest: { product_shell: "asesor", paginas: ["inicio", "propiedades", "contacto"] }, qa_report: { aprobado: true, revisado: "2026-12-22" },
+};
+const APROBACION = { approved_by: OPERADOR, reason: "QA revisado con el cliente en el primer meet de ajustes" };
+
+test("el avance del factory sobre la orden de una cuenta en eliminación responde como una orden que no existe y no guarda nada (HPY-216)", async () => {
+  // La sonda: antes, con la cuenta en eliminación, el avance respondía 200 y la orden quedaba ready_local con su manifiesto y su QA.
+  const inexistente = await leida(await rutasDeLaOrden().avanzar(AVANCE, { orderId: OTRA_ORDEN }));
+  assert.deepEqual(inexistente, { status: 404, cuerpo: { ok: false, error: "order_not_found" } });
+  for (const [orden, cuerpo] of [
+    [{ fulfillment_status: "designing" }, AVANCE],
+    // De organización: la cuenta que se pregunta es la de quien contrató el plan, no el sujeto del sitio.
+    [{ fulfillment_status: "ready_for_factory", subject_type: "organization", subject_id: ORGANIZACION_DE_LA_ORDEN }, { status: "designing" }],
+    // Sin pagar o en un estado del que no se puede pasar: tampoco dice que existe (sin la revisión, 409).
+    [{ fulfillment_status: "designing", payment_status: "canceled" }, AVANCE],
+    [{ fulfillment_status: "active" }, { status: "blocked", reason: "sin_contenido" }],
+  ]) {
+    const r = rutasDeLaOrden({ cuenta: "eliminada", orden });
+    assert.deepEqual(await leida(await r.avanzar(cuerpo)), inexistente, JSON.stringify(orden));
+    assert.deepEqual(r.escrituras, [], "ni la orden ni su bitácora");
+    assert.deepEqual(preguntasPorLaCuenta(r), SOLO_QUIEN_CONTRATO);
+  }
+  // Restaurada la cuenta (su fila de cuentas_en_eliminacion se borra), el mismo avance se guarda como siempre.
+  const restaurada = rutasDeLaOrden({ cuenta: "viva", orden: { fulfillment_status: "designing" } });
+  assert.deepEqual(await leida(await restaurada.avanzar(AVANCE)), { status: 200, cuerpo: { ok: true, status: "ready_local" } });
+  assert.deepEqual(restaurada.escrituras.map((e) => e.escritura), ["PATCH site_orders", "POST site_order_events"]);
+  const [guardado, bitacora] = restaurada.escrituras;
+  assert.deepEqual(guardado.filtros, { id: `eq.${ORDEN}` });
+  assert.deepEqual({ ...guardado.cuerpo, updated_at: "(la hora)" }, {
+    fulfillment_status: "ready_local", factory_slug: "inmobiliaria-ruiz", site_manifest: AVANCE.site_manifest, qa_report: AVANCE.qa_report,
+    blocked_reason: null, updated_at: "(la hora)",
+  });
+  assert.deepEqual(bitacora.cuerpo, {
+    site_order_id: ORDEN, source: "factory", event_type: "factory.ready_local", payload: { factory_slug: "inmobiliaria-ruiz", reason: null },
+  });
+});
+
+test("si la base no puede decir si la cuenta está en eliminación, el avance es 503 y no se guarda (falla cerrado)", async () => {
+  const r = rutasDeLaOrden({ cuenta: "sin_respuesta", orden: { fulfillment_status: "designing" } });
+  assert.deepEqual(await leida(await r.avanzar(AVANCE)), { status: 503, cuerpo: { ok: false, error: "account_status_unavailable" } });
+  assert.deepEqual(r.escrituras, []);
+});
+
+test("la publicación del sitio de una cuenta en eliminación no se aprueba: 404 como una orden que no existe, sin escribir nada (HPY-216)", async () => {
+  // La sonda: antes, con la cuenta en eliminación, la aprobación respondía 200 y la orden quedaba release_approved.
+  const inexistente = await leida(await rutasDeLaOrden().aprobar(APROBACION, { orderId: OTRA_ORDEN }));
+  assert.deepEqual(inexistente, { status: 404, cuerpo: { ok: false, error: "order_not_found" } });
+  for (const orden of [
+    { fulfillment_status: "ready_local" },
+    { fulfillment_status: "ready_local", subject_type: "organization", subject_id: ORGANIZACION_DE_LA_ORDEN },
+    // Ni si está lista ni si tiene su evidencia (sin la revisión, 409).
+    { fulfillment_status: "ready_local", payment_status: "refunded" },
+    { fulfillment_status: "ready_local", qa_report: null },
+  ]) {
+    const r = rutasDeLaOrden({ cuenta: "eliminada", orden });
+    assert.deepEqual(await leida(await r.aprobar(APROBACION)), inexistente, JSON.stringify(orden));
+    assert.deepEqual(r.escrituras, [], "ni la aprobación ni su bitácora");
+    assert.deepEqual(preguntasPorLaCuenta(r), SOLO_QUIEN_CONTRATO);
+  }
+  // Restaurada la cuenta, la misma orden se aprueba como siempre.
+  const restaurada = rutasDeLaOrden({ cuenta: "viva", orden: { fulfillment_status: "ready_local" } });
+  assert.deepEqual(await leida(await restaurada.aprobar(APROBACION)), { status: 200, cuerpo: { ok: true, status: "release_approved" } });
+  assert.deepEqual(restaurada.escrituras.map((e) => e.escritura), ["PATCH site_orders", "POST site_order_events"]);
+  const [aprobada, bitacora] = restaurada.escrituras;
+  assert.deepEqual(aprobada.filtros, { id: `eq.${ORDEN}` });
+  assert.equal(aprobada.cuerpo.fulfillment_status, "release_approved");
+  assert.equal(aprobada.cuerpo.release_approved_by, OPERADOR);
+  assert.deepEqual(bitacora.cuerpo, { site_order_id: ORDEN, source: "operator", event_type: "release.approved", payload: APROBACION });
+});
+
+test("si la base no puede decir si la cuenta está en eliminación, la aprobación es 503 y no se aprueba (falla cerrado)", async () => {
+  const r = rutasDeLaOrden({ cuenta: "sin_respuesta", orden: { fulfillment_status: "ready_local" } });
+  assert.deepEqual(await leida(await r.aprobar(APROBACION)), { status: 503, cuerpo: { ok: false, error: "account_status_unavailable" } });
+  assert.deepEqual(r.escrituras, []);
+});
+
+test("provision no crea el sitio de una cuenta en eliminación ni entrega la llave del que ya tiene: 404 como una orden que no existe (HPY-216)", async () => {
+  // La sonda: antes, la orden aprobada de una cuenta en eliminación sólo no se provisionaba porque el PGRST201 daba 404 a toda orden.
+  const inexistente = await leida(await rutasDeLaOrden().provisionar({ orderId: OTRA_ORDEN }));
+  assert.deepEqual(inexistente, { status: 404, cuerpo: { ok: false, error: "order_not_found" } });
+  for (const orden of [
+    // Aprobada: sin la revisión, el sitio activo con una llave nueva.
+    {},
+    { subject_type: "organization", subject_id: ORGANIZACION_DE_LA_ORDEN },
+    // A medio provisionar, con su sitio ya creado: sin la revisión, la llave de ese sitio (la respuesta idempotente).
+    { fulfillment_status: "provisioning", user_site_id: SITIO_EXISTENTE },
+    // Sin pagar o sin aprobar: tampoco dice que existe (sin la revisión, 409).
+    { payment_status: "canceled" },
+    { fulfillment_status: "ready_local" },
+  ]) {
+    const r = rutasDeLaOrden({ cuenta: "eliminada", orden });
+    assert.deepEqual(await leida(await r.provisionar()), inexistente, JSON.stringify(orden));
+    assert.deepEqual(r.escrituras, [], "ni el sitio, ni su llave, ni sus fuentes de inventario, ni la orden, ni su bitácora");
+    assert.ok(!r.llamadas.some((l) => l.tabla === "user_sites"), "ni se lee la llave del sitio que ya tiene");
+    assert.deepEqual(preguntasPorLaCuenta(r), SOLO_QUIEN_CONTRATO);
+  }
+  // Restaurada la cuenta, la misma orden entrega su sitio tal cual.
+  const restaurada = rutasDeLaOrden({ cuenta: "viva", orden: { fulfillment_status: "provisioning", user_site_id: SITIO_EXISTENTE } });
+  assert.deepEqual(await leida(await restaurada.provisionar()), {
+    status: 200, cuerpo: { ok: true, site_id: SITIO_EXISTENTE, status: "active", cbf_api_key: LLAVE_DEL_SITIO_EXISTENTE, idempotent: true },
+  });
+  assert.deepEqual(restaurada.escrituras, []);
+});
+
+test("si la base no puede decir si la cuenta está en eliminación, provision es 503: ni crea el sitio ni lee su llave (falla cerrado)", async () => {
+  for (const orden of [{}, { fulfillment_status: "provisioning", user_site_id: SITIO_EXISTENTE }]) {
+    const r = rutasDeLaOrden({ cuenta: "sin_respuesta", orden });
+    assert.deepEqual(await leida(await r.provisionar()), { status: 503, cuerpo: { ok: false, error: "account_status_unavailable" } }, JSON.stringify(orden));
+    assert.deepEqual(r.escrituras, []);
+    assert.ok(!r.llamadas.some((l) => l.tabla === "user_sites"));
+  }
+});
+
+test("provision crea el sitio de una orden aprobada de una cuenta viva con el intake al que apunta la orden (antes, el PGRST201 daba 404 a toda orden)", async () => {
+  const r = rutasDeLaOrden({ orden: { subject_type: "organization", subject_id: ORGANIZACION_DE_LA_ORDEN } });
+  const { status, cuerpo } = await leida(await r.provisionar());
+  assert.equal(status, 200);
+  assert.match(cuerpo.cbf_api_key, /^cbf_live_[A-Za-z0-9_-]{43}$/, "una llave nueva, con la forma que acepta el disparador de la Suite");
+  assert.deepEqual(cuerpo, { ok: true, site_id: SITIO_NUEVO, status: "active", cbf_api_key: cuerpo.cbf_api_key });
+  assert.match(r.llamadas.find((l) => l.tabla === "site_orders").select, /project_intakes!site_orders_project_intake_fkey\(company_name,vision_brief\)/);
+  assert.deepEqual(r.escrituras.map((e) => e.escritura), [
+    "PATCH site_orders", "POST site_order_events", "POST user_sites", "POST site_inventory_sources", "PATCH site_orders", "POST site_order_events",
+  ]);
+  const [provisionando, , alta, fuentes, activa, provisionado] = r.escrituras;
+  assert.deepEqual(provisionando.filtros, { id: `eq.${ORDEN}`, fulfillment_status: "eq.release_approved" });
+  assert.equal(provisionando.cuerpo.fulfillment_status, "provisioning");
+  assert.deepEqual(alta.cuerpo, {
+    user_id_supabase: QUIEN_CONTRATO, organization_id: ORGANIZACION_DE_LA_ORDEN, site_order_id: ORDEN, factory_slug: "inmobiliaria-ruiz",
+    site_name: "Inmobiliaria Ruiz", subdomain: "inmobiliaria-ruiz", cbf_api_key: cuerpo.cbf_api_key, is_active: true, lifecycle_status: "active",
+    platform_config: { product_shell: "asesor", order_id: ORDEN }, theme_config: {},
+    seo_config: { title: "Inmobiliaria Ruiz", description: VISION_DEL_INTAKE },
+  });
+  assert.deepEqual(fuentes.cuerpo, [
+    { site_id: SITIO_NUEVO, user_id: QUIEN_CONTRATO, source_type: "owner", enabled: true },
+    { site_id: SITIO_NUEVO, user_id: AGENTE_DE_LA_ORGANIZACION, source_type: "managed_agent", enabled: true },
+    { site_id: SITIO_NUEVO, user_id: MIEMBRO_DE_LA_ORGANIZACION, source_type: "authorized_member", enabled: true },
+  ]);
+  assert.equal(activa.cuerpo.fulfillment_status, "active");
+  assert.equal(activa.cuerpo.user_site_id, SITIO_NUEVO);
+  assert.deepEqual(provisionado.cuerpo, { site_order_id: ORDEN, source: "cbf", event_type: "site.provisioned", payload: { site_id: SITIO_NUEVO } });
+});
+
+test("una orden que no se pudo leer no es una que no existe: 500 query_failed en las tres rutas, sin preguntar por la cuenta ni escribir", async () => {
+  for (const [nombre, pedirla] of [
+    ["progress", (r) => r.avanzar(AVANCE)], ["release-approval", (r) => r.aprobar(APROBACION)], ["provision", (r) => r.provisionar()],
+  ]) {
+    const r = rutasDeLaOrden({ fallaLectura: true });
+    assert.deepEqual(await leida(await pedirla(r)), { status: 500, cuerpo: { ok: false, error: "query_failed" } }, nombre);
+    assert.deepEqual(preguntasPorLaCuenta(r), [], nombre);
+    assert.deepEqual(r.escrituras, [], nombre);
+  }
+});
+
+test("cada ruta pide su llave: sin ella, o con la de otra ruta, 401 sin leer la orden ni preguntar por la cuenta", async () => {
+  for (const [nombre, pedirla, ajena] of [
+    ["progress", (r, llave) => r.avanzar(AVANCE, { llave }), LLAVES_INTERNAS.CBF_PROVISION_KEY],
+    ["release-approval", (r, llave) => r.aprobar(APROBACION, { llave }), LLAVES_INTERNAS.CBF_FACTORY_STATUS_KEY],
+    ["provision", (r, llave) => r.provisionar({ llave }), LLAVES_INTERNAS.CBF_FACTORY_STATUS_KEY],
+  ]) {
+    for (const llave of ["otra", ajena]) {
+      const r = rutasDeLaOrden();
+      assert.equal((await pedirla(r, llave)).status, 401, `${nombre} con ${llave}`);
+      assert.deepEqual([r.llamadas, r.escrituras], [[], []], nombre);
+    }
+  }
+});
+
+test("toda ruta interna de una orden pregunta por la cuenta de quien contrató el plan, con las respuestas del factory (también una ruta nueva)", () => {
+  const raiz = new URL("../app/api/internal/site-orders/", import.meta.url);
+  const rutas = (carpeta) => readdirSync(carpeta, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? rutas(new URL(`${e.name}/`, carpeta)) : e.name === "route.ts" ? [new URL(e.name, carpeta)] : []);
+  const encontradas = rutas(raiz).map((ruta) => ruta.href.slice(raiz.href.length)).sort();
+  for (const conocida of ["factory", "progress", "provision", "release-approval"]) {
+    assert.ok(encontradas.includes(`[orderId]/${conocida}/route.ts`), `${conocida} (encontradas: ${encontradas.join(", ")})`);
+  }
+  for (const ruta of rutas(raiz)) {
+    const fuente = readFileSync(ruta, "utf8");
+    const nombre = ruta.href.slice(raiz.href.length);
+    assert.match(fuente, /cuentaDelSitioEliminada\(order\.purchaser_user_id\)/, `${nombre}: la cuenta de quien contrató el plan`);
+    assert.match(fuente, /if \(eliminada\) return NextResponse\.json\(\{ ok: false, error: "order_not_found" \}, \{ status: 404 \}\);/, nombre);
+    assert.match(fuente, /NextResponse\.json\(\{ ok: false, error: "account_status_unavailable" \}, \{ status: 503 \}\)/, nombre);
+  }
 });
