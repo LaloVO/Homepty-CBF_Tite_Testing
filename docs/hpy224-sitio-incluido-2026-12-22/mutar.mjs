@@ -15,7 +15,7 @@ const raiz = new URL("../../", import.meta.url);
 const leer = (archivo) => readFileSync(new URL(archivo, raiz), "utf8");
 const escribir = (archivo, texto) => writeFileSync(new URL(archivo, raiz), texto);
 const deHead = (archivo) => execFileSync("git", ["show", `HEAD:${archivo}`], { cwd: raiz, encoding: "utf8" });
-const PRUEBAS = ["--test", "scripts/test-personaliza.mjs", "scripts/test-landing-precio.mjs"];
+const PRUEBAS = ["--test", "scripts/test-personaliza.mjs", "scripts/test-personaliza-formulario.mjs", "scripts/test-landing-precio.mjs"];
 /** Lo que los mutantes tocan: tiene que estar sin cambios antes de empezar y quedar igual al terminar. */
 const MUTABLES = ["app", "lib", "scripts", ".github", "next.config.ts", "package.json"];
 
@@ -78,6 +78,15 @@ const MUTANTES = [
   ["P7", "la raíz mide con el Analytics de Vercel directo", [["app/layout.tsx", "<Analitica />", "<Analytics />"]]],
   ["P8", "con la base caída no se ofrece reintentar", [["app/personaliza/page.tsx", 'const reintentar = estado === "unavailable" && token;', "const reintentar = false;"]]],
   ["P9", "el plan Asesor no marca el tipo de proyecto", [["lib/personaliza.ts", 'planId === "asesor" ? "independent" : ""', '""']]],
+  // ── El formulario del navegador (hallazgo 7 de la revisión: N1 a N3 son los tres que vivían con 51 de 51) ──────────────────────
+  ["N1", "el permiso de subida se pide sin el token", [["app/personaliza/PersonalizaForm.tsx", "body: JSON.stringify({ token, file_name: archivo.name, content_type: pedido.tipo, size: archivo.size }),", "body: JSON.stringify({ file_name: archivo.name, content_type: pedido.tipo, size: archivo.size }),"]]],
+  ["N2", "el archivo «listo» se guarda sin su ruta", [["app/personaliza/PersonalizaForm.tsx", 'alCambiar({ ...base, estado: "listo", ruta: cuerpo.path });', 'alCambiar({ ...base, estado: "listo" });']]],
+  ["N3", "el envío manda el estado crudo y no lo que revisó el esquema", [["app/personaliza/PersonalizaForm.tsx", "body: JSON.stringify({ token, intake: leido.intake }),", "body: JSON.stringify({ token, intake: armarIntake() }),"]]],
+  ["N4", "un 503 al enviar cambia el formulario por el estado «no pudimos abrir» (se pierde lo escrito)", [["app/personaliza/PersonalizaForm.tsx", "      if (esEstadoDelEnlace(cuerpo.link)) {\n        setResultado({ tipo: \"enlace\", estado: cuerpo.link });", "      if (cuerpo.link) {\n        setResultado({ tipo: \"enlace\", estado: cuerpo.link });"]]],
+  ["N5", "un 503 al subir cambia el formulario por el estado «no pudimos abrir»", [["app/personaliza/PersonalizaForm.tsx", "if (esEstadoDelEnlace(cuerpo.link)) setResultado({ tipo: \"enlace\", estado: cuerpo.link });", "if (cuerpo.link) setResultado({ tipo: \"enlace\", estado: cuerpo.link });"]]],
+  ["N6", "el PUT va sin el tipo del archivo", [["app/personaliza/PersonalizaForm.tsx", 'headers: { "Content-Type": cuerpo.content_type }, body: archivo', 'body: archivo']]],
+  ["N7", "«Continuar» no revisa el paso (se avanza con una visión que la base no guarda)", [["app/personaliza/PersonalizaForm.tsx", "    const leido = leerFormulario(armarIntake());\n    const todos = leido.ok ? {} : leido.errores;", "    const leido = { ok: true };\n    const todos = leido.ok ? {} : leido.errores;"]]],
+  ["C2", "el script deja de correr la prueba del formulario del navegador", [["package.json", " scripts/test-personaliza-formulario.mjs", ""]]],
   // ── Landing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ["L1", "la promo vuelve, vigente", [
     ["app/components/homepty/redesign/PromoOffer.tsx", null, 'export default function PromoOffer() {\n  return (\n    <div className="promo-offer">\n      <p className="promo-from">{"De $1,699 a $849"}</p>\n      <p className="promo-terms">{"50% de descuento y el primer mes gratis"}</p>\n    </div>\n  );\n}\n'],

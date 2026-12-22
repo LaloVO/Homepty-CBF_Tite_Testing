@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:site-runtime": "node --experimental-strip-types --test scripts/test-site-runtime-access.mjs scripts/test-cbf-auth-boundary.mjs scripts/test-lead-operation.mjs scripts/test-site-files.mjs scripts/test-seller-inquiry.mjs scripts/test-seller-inquiry-route.mjs scripts/test-upload-route.mjs scripts/test-site-public-data.mjs scripts/test-site-user-runtime.mjs scripts/test-lead-route.mjs scripts/test-site-owner-deleted.mjs scripts/test-site-keys.mjs scripts/test-user-sites-llave-publica.mjs scripts/test-brain-usage.mjs scripts/test-ci-site-runtime.mjs scripts/test-unidades-de-desarrollos-borrados.mjs",
-    "test:personaliza": "node --experimental-strip-types --test scripts/test-personaliza.mjs scripts/test-landing-precio.mjs",
+    "test:personaliza": "node --experimental-strip-types --test scripts/test-personaliza.mjs scripts/test-personaliza-formulario.mjs scripts/test-landing-precio.mjs",
     "test:supabase-keys": "node --test scripts/test-supabase-keys.mjs && node scripts/check-no-supabase-keys.mjs"
   },
   "dependencies": {
@@ -42,6 +42,7 @@
     "autoprefixer": "^10.4.24",
     "eslint": "^9",
     "eslint-config-next": "16.1.1",
+    "jsdom": "^29.1.1",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.19",
     "tailwindcss-animate": "^1.0.7",
