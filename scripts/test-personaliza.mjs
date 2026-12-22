@@ -620,3 +620,95 @@ test("el flujo de CI corre pnpm test:personaliza después de instalar, y el scri
   assert.match(scripts["test:personaliza"], /scripts\/test-personaliza\.mjs/);
   assert.match(scripts["test:personaliza"], /scripts\/test-landing-precio\.mjs/);
 });
+
+// ── El factory: el consumidor de lo que guarda el formulario ───────────────────────────────────────────────────────────────────
+/*
+ * `GET /api/internal/site-orders/<orden>/factory` es lo que lee el factory para diseñar el sitio. Dos cosas que este encargo encontró:
+ * - En producción hay dos llaves entre site_orders y project_intakes (site_orders.project_intake_id y project_intakes.site_order_id) y
+ *   PostgREST rechaza un embebido sin pista (PGRST201, comprobado en sólo lectura el 2026-12-22): la ruta daba 500 a toda orden.
+ * - El formulario guarda el logo y los archivos como rutas del bucket privado, no como URL: sin un enlace firmado el factory no los abre.
+ * El transporte de mentira responde como PostgREST con esas dos llaves.
+ */
+function factory({ intake, fallaFirma = false } = {}) {
+  const llamadas = [];
+  const fila = {
+    id: ORDEN, purchaser_user_id: "6f1c0d3e-0000-4000-8000-0000000000a5", subject_type: "user", subject_id: "6f1c0d3e-0000-4000-8000-0000000000a5",
+    requested_organization_name: null, required_plan_id: "asesor", amount_mxn_cents: 0, currency: "mxn", visual_reference_slugs: ["frank-co"],
+    payment_status: "paid", fulfillment_status: "ready_for_factory", factory_slug: null, created_at: "2026-12-22T18:00:00Z", site_setup_offers: null,
+  };
+  const client = createClient(PROYECTO, "llave-de-servicio-de-prueba", {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async (url, init = {}) => {
+      const u = new URL(String(url));
+      if (u.pathname === "/rest/v1/site_orders") {
+        const select = u.searchParams.get("select").replace(/\s+/g, "");
+        llamadas.push({ que: "orden", select });
+        if (/project_intakes\(/.test(select)) {
+          return json({ code: "PGRST201", message: "Could not embed because more than one relationship was found for 'site_orders' and 'project_intakes'" }, 300);
+        }
+        const conIntake = { ...fila, project_intakes: intake };
+        return (new Headers(init.headers).get("accept") ?? "").includes("vnd.pgrst.object") ? json(conIntake) : json([conIntake]);
+      }
+      if (u.pathname === "/storage/v1/object/sign/site-intake-assets") {
+        const { paths, expiresIn } = JSON.parse(init.body);
+        llamadas.push({ que: "firmar", paths, expiresIn });
+        if (fallaFirma) return json({ statusCode: "500", error: "internal", message: "boom" }, 500);
+        return json(paths.map((path) => ({ path, signedURL: `/object/sign/site-intake-assets/${path}?token=descarga`, error: null })));
+      }
+      llamadas.push({ que: "otra", ruta: u.pathname });
+      return json({ message: "inesperado" }, 500);
+    } },
+  });
+  const { GET } = loadModule("app/api/internal/site-orders/[orderId]/factory/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/internal-auth": { hasInternalCredential: (request) => request.headers.get("authorization") === "Bearer llave-del-factory" },
+    "@/lib/personaliza": personaliza,
+    "@/lib/supabase": { supabase: client, supabaseUrl: PROYECTO },
+  });
+  return {
+    llamadas,
+    leer: (autorizacion = "Bearer llave-del-factory") => GET(
+      new Request(`https://sites.homepty.com/api/internal/site-orders/${ORDEN}/factory`, { headers: { authorization: autorizacion } }),
+      { params: Promise.resolve({ orderId: ORDEN }) },
+    ),
+  };
+}
+
+const INTAKE_DEL_FORMULARIO = {
+  id: "i-1", project_type: "agency", company_name: "Inmobiliaria Ruiz", website: "www.inmobiliariaruiz.mx", instagram: "@inmoruiz",
+  logo_url: LOGO, brand_colors: ["#0B5FFF"], reference_urls: ["https://pinterest.com/inmoruiz/ideas", REFERENCIA, `${OTRA_ORDEN}/robado.png`],
+  business_info: { location: "Saltillo, Coahuila" }, vision_brief: "Quiero un sitio elegante…", source: "cbf_personaliza", created_at: "2026-12-22T18:05:00Z",
+};
+
+test("el factory lee el intake de la orden (sin el PGRST201 de las dos llaves) con un enlace firmado a cada archivo de ESA orden", async () => {
+  const f = factory({ intake: INTAKE_DEL_FORMULARIO });
+  const respuesta = await f.leer();
+  assert.equal(respuesta.status, 200);
+  const cuerpo = await respuesta.json();
+  assert.match(f.llamadas[0].select, /project_intakes!site_orders_project_intake_fkey\(/, "el intake al que apunta la orden");
+  assert.equal(cuerpo.intake.company_name, "Inmobiliaria Ruiz");
+  assert.deepEqual(f.llamadas[1], { que: "firmar", paths: [LOGO, REFERENCIA], expiresIn: 3600 }, "ni el enlace https ni la ruta de otra orden");
+  assert.deepEqual(cuerpo.intake_files, [
+    { path: LOGO, kind: "logo", signed_url: `${PROYECTO}/storage/v1/object/sign/site-intake-assets/${LOGO}?token=descarga`, expires_in: 3600 },
+    { path: REFERENCIA, kind: "reference", signed_url: `${PROYECTO}/storage/v1/object/sign/site-intake-assets/${REFERENCIA}?token=descarga`, expires_in: 3600 },
+  ]);
+  assert.equal(cuerpo.provenance.references_are_inspiration_only, true);
+});
+
+test("un intake sin archivos del formulario (el de antes, con URLs) no firma nada; sin poder firmar los que sí trae, 503", async () => {
+  const sinArchivos = factory({ intake: { ...INTAKE_DEL_FORMULARIO, logo_url: "https://cdn.ejemplo.mx/logo.png", reference_urls: ["https://pinterest.com/x"] } });
+  const r1 = await sinArchivos.leer();
+  assert.equal(r1.status, 200);
+  assert.deepEqual((await r1.json()).intake_files, []);
+  assert.ok(!sinArchivos.llamadas.some((l) => l.que === "firmar"));
+  const caida = factory({ intake: INTAKE_DEL_FORMULARIO, fallaFirma: true });
+  const r2 = await caida.leer();
+  assert.equal(r2.status, 503, "sin sus archivos el factory no diseña a medias");
+  assert.deepEqual(await r2.json(), { ok: false, error: "intake_files_unavailable" });
+});
+
+test("sin la llave del factory no se lee nada", async () => {
+  const f = factory({ intake: INTAKE_DEL_FORMULARIO });
+  assert.equal((await f.leer("Bearer otra")).status, 401);
+  assert.deepEqual(f.llamadas, []);
+});

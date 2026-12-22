@@ -78,6 +78,11 @@ const MUTANTES = [
   ["L12", "la raíz vuelve a inglés", [["app/layout.tsx", '<html lang="es">', '<html lang="en">']]],
   ["L13", "el landing pierde el destino de «Planes»", [["app/components/homepty/redesign/PlanPrice.tsx", '<div className="price-offer" id="precio">', '<div className="price-offer">']]],
   ["L14", "el menú de /plantillas vuelve a «Contratar sitio»", [["app/components/homepty/Header.tsx", '<a href="https://app.homepty.com/my-site">Crear mi appweb</a>', '<a href="https://app.homepty.com/my-site">Contratar sitio</a>']]],
+  // ── El factory ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ["F1", "el embebido del intake vuelve a ir sin la llave (PGRST201 con las dos relaciones)", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "project_intakes!site_orders_project_intake_fkey (", "project_intakes ("]]],
+  ["F2", "se firman archivos de cualquier orden", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "...referencias.filter((ruta): ruta is string => esRutaDeLaOrden(ruta, order.id))", "...referencias.filter((ruta): ruta is string => typeof ruta === \"string\" && !ruta.startsWith(\"https://\"))"]]],
+  ["F3", "sin poder firmar, el factory recibe el intake sin sus archivos", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "if (errorAlFirmar || archivos.some((a) => !porRuta.has(a.path))) {", "if (false) {"]]],
+  ["F4", "el factory no recibe los enlaces firmados", [["app/api/internal/site-orders/[orderId]/factory/route.ts", "    intake_files,\n", ""]]],
   // ── CI ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ["C1", "el flujo deja de correr pnpm test:personaliza", [[".github/workflows/test-site-runtime.yml", "      - name: pnpm test:personaliza\n        run: pnpm test:personaliza\n", ""]]],
 ];
