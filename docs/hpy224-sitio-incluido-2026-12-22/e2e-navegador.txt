@@ -5,6 +5,8 @@ ok  paso 3: logo y PDF subidos directo a la URL firmada (PUT), color #1E40AF, en
 ok  paso 4: nombre comercial, ubicación y servicios prellenados de la cuenta; equipo «2 a 5 personas»
 ok  paso 5: sin visión no avanza; el error se dice en el campo (aria-invalid) y el foco va ahí
 ok  paso 6: contacto prellenado; «Usar mi teléfono» llena el WhatsApp; disponibilidad para el meet
+ok  la base no responde al enviar: «No pudimos enviar tu información. Lo que escribiste sigue aquí…» y el formulario sigue con lo escrito
 ok  enviar: «¡Listo! Recibimos tu información…» y «Volver a Homepty» → Mi sitio
 ok  site_intake_submit recibió el p_intake de lo que se escribió (logo hpy224-logo.png, PDF hpy224-manual.pdf)
+ok  /personaliza llega con Referrer-Policy: no-referrer; ninguna de sus 41 peticiones a la red (30 a /_next, los fetch a CBF y los 2 PUT) lleva Referer
 ok  móvil 390 px: una columna, los seis pasos en una fila (con nombre accesible), sin desborde horizontal en los pasos 1 a 3

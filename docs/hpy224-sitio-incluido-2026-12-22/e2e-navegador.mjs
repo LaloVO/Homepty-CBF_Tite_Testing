@@ -5,8 +5,10 @@
  *
  * Recorre lo que hace una persona: abre su enlace, ve lo prellenado, elige referencias, sube su logo y un PDF (el navegador hace el PUT a la
  * URL firmada), agrega un color y un enlace, intenta seguir sin visión (ve el error del campo), la escribe, usa su teléfono como WhatsApp,
- * envía y ve «¡Listo!». Al final compara lo que recibió site_intake_submit con lo que se escribió, revisa que cada control tenga nombre
- * accesible en cada paso y toma capturas (escritorio y móvil) en /tmp/hpy224-capturas/.
+ * envía con la base caída (ve «Lo que escribiste sigue aquí» y lo escrito sigue ahí), vuelve a enviar y ve «¡Listo!». Al final compara lo
+ * que recibió site_intake_submit con lo que se escribió, revisa que cada control tenga nombre accesible en cada paso, que la página llegue
+ * con `Referrer-Policy: no-referrer` y que ninguna petición de la página (hojas, scripts, fetch y PUT) lleve el token en su Referer, y toma
+ * capturas (escritorio y móvil) en /tmp/hpy224-capturas/.
  *
  * Uso: node docs/hpy224-sitio-incluido-2026-12-22/e2e-navegador.mjs   (desde la raíz del worktree; puertos 3225, 54400 y 9333 libres)
  */
@@ -28,6 +30,7 @@ mkdirSync(CAPTURAS, { recursive: true });
 const objetos = new Map();
 const envios = [];
 const permisos = [];
+let intentosDeEnvio = 0;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, HEAD, OPTIONS",
@@ -53,6 +56,9 @@ const servidor = createServer(async (req, res) => {
   }
   if (u.pathname === "/rest/v1/rpc/site_intake_submit") {
     const { p_token, p_intake } = JSON.parse(cuerpo.toString());
+    // El primer envío encuentra la base caída (como un statement timeout); el segundo se guarda.
+    intentosDeEnvio += 1;
+    if (intentosDeEnvio === 1) return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
     envios.push({ p_token, p_intake });
     return json({ ok: true, order_id: ORDEN, intake_id: "intake-e2e" });
   }
@@ -118,9 +124,15 @@ try {
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   let id = 0;
   const pendientes = new Map();
+  const peticiones = [];
+  const cabecerasEnviadas = [];
+  const respuestas = [];
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
     if (m.id && pendientes.has(m.id)) { pendientes.get(m.id)(m); pendientes.delete(m.id); }
+    if (m.method === "Network.requestWillBeSent") peticiones.push(m.params);
+    if (m.method === "Network.requestWillBeSentExtraInfo") cabecerasEnviadas.push(m.params);
+    if (m.method === "Network.responseReceived") respuestas.push(m.params);
   });
   const cdp = (method, params = {}) => new Promise((resolve, reject) => {
     const n = ++id;
@@ -160,6 +172,7 @@ try {
   await cdp("Page.enable");
   await cdp("Runtime.enable");
   await cdp("DOM.enable");
+  await cdp("Network.enable");
   writeFileSync("/tmp/hpy224-logo.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
   writeFileSync("/tmp/hpy224-manual.pdf", "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 
@@ -172,6 +185,7 @@ try {
   paso("ok  enlace inválido: «Este enlace no es válido» y «Pedir un enlace nuevo» → Mi sitio, sin formulario");
 
   // 2. Enlace válido: prellenado.
+  const desde = peticiones.length;
   await cdp("Page.navigate", { url: `${APP}/personaliza?t=${TOKEN}` });
   await ver("Paso 1 de 6");
   assert.equal(await evaluar(`document.querySelector('input[name="project_type"]:checked')?.value`), "independent");
@@ -235,6 +249,15 @@ try {
   await captura("6-contacto");
   paso("ok  paso 6: contacto prellenado; «Usar mi teléfono» llena el WhatsApp; disponibilidad para el meet");
 
+  // La base no responde al enviar: el aviso dice que lo escrito sigue ahí, nada manda a pedir otro enlace y se reintenta.
+  await boton("Enviar");
+  await ver("No pudimos enviar tu información. Lo que escribiste sigue aquí; inténtalo de nuevo en unos minutos.");
+  assert.ok(!(await texto()).includes("No pudimos abrir tu formulario"), "no es el estado de la página");
+  assert.ok(!(await texto()).includes("Pedir un enlace nuevo"));
+  assert.equal(await valor("#campo-meet-availability"), "Martes o jueves después de las 5 pm", "lo escrito sigue ahí");
+  await captura("6b-envio-sin-base");
+  paso("ok  la base no responde al enviar: «No pudimos enviar tu información. Lo que escribiste sigue aquí…» y el formulario sigue con lo escrito");
+
   await boton("Enviar");
   await ver("¡Listo! Recibimos tu información.");
   assert.ok((await texto()).includes("El equipo de Homepty te contactará para agendar tu primer meet de ajustes."));
@@ -261,6 +284,30 @@ try {
     meet: { availability: "Martes o jueves después de las 5 pm" },
   });
   paso(`ok  site_intake_submit recibió el p_intake de lo que se escribió (logo ${logo.split("/")[1].slice(37)}, PDF ${manual.split("/")[1].slice(37)})`);
+
+  // El token no sale en el Referer de ninguna petición de la página: hojas, fuentes, scripts, los fetch a CBF y los PUT al bucket.
+  const documento = respuestas.find((r) => r.type === "Document" && r.response.url === `${APP}/personaliza?t=${TOKEN}`);
+  assert.ok(documento, "la respuesta de la página");
+  const politica = Object.entries(documento.response.headers).find(([k]) => k.toLowerCase() === "referrer-policy")?.[1];
+  assert.equal(politica, "no-referrer", "la página llega con Referrer-Policy: no-referrer");
+  const deLaPagina = peticiones.slice(desde).filter((p) => p.type !== "Document");
+  const ids = new Set(deLaPagina.map((p) => p.requestId));
+  const enviadas = cabecerasEnviadas.filter((c) => ids.has(c.requestId));
+  const conToken = [...deLaPagina.map((p) => [p.request.url, p.request.headers]), ...enviadas.map((c) => [c.requestId, c.headers])]
+    .filter(([, h]) => Object.entries(h).some(([k, v]) => k.toLowerCase() === "referer" && String(v).includes(TOKEN)));
+  assert.deepEqual(conToken, [], "ninguna petición lleva el token en su Referer");
+  // DevTools anota `Referer: ""` en la petición cuando la política lo quita; lo que de verdad sale está en requestWillBeSentExtraInfo. Las
+  // `data:` (los SVG del CSS) no salen a la red.
+  const conValor = (h) => Object.entries(h ?? {}).some(([k, v]) => k.toLowerCase() === "referer" && String(v) !== "");
+  const http = deLaPagina.filter((p) => /^https?:/.test(p.request.url));
+  const propias = http.filter((p) => p.request.url.startsWith(`${APP}/_next/`));
+  const conReferer = http.filter((p) => conValor(p.request.headers) || enviadas.some((c) => c.requestId === p.requestId && conValor(c.headers)));
+  assert.ok(propias.length >= 5, `las hojas y scripts de la página (${propias.length})`);
+  assert.deepEqual(conReferer.map((p) => p.request.url), [], "ninguna sale con Referer");
+  assert.deepEqual([...new Set(http.map((p) => p.request.referrerPolicy))], ["no-referrer"], "todas con la política de la cabecera");
+  const subidasAlBucket = deLaPagina.filter((p) => p.request.method === "PUT" && p.request.url.startsWith(SUPABASE));
+  assert.equal(subidasAlBucket.length, 2, "los dos PUT al bucket, también sin Referer");
+  paso(`ok  /personaliza llega con Referrer-Policy: no-referrer; ninguna de sus ${http.length} peticiones a la red (${propias.length} a /_next, los fetch a CBF y los 2 PUT) lleva Referer`);
 
   // Móvil (390 × 844): el mismo formulario en una columna, con los botones al pie.
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
