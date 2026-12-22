@@ -694,6 +694,22 @@ test("/personaliza no se indexa y no manda su URL (con el token) a otros sitios"
   assert.match(metadata.title, /Personaliza tu sitio/);
 });
 
+test("/personaliza responde con Referrer-Policy: no-referrer, que rige desde la primera petición de la página", async () => {
+  // La sonda de la revisión (hallazgo 6): el <meta name="referrer"> llega después de la hoja, las precargas y los scripts, que salían con
+  // `Referer: …/personaliza?t=<token>`. La cabecera de la respuesta rige antes de leer el HTML. Se compila cada regla con la función con
+  // que Next compila las de `headers()`, para saber cuáles alcanzan /personaliza.
+  const { buildCustomRoute } = require("next/dist/lib/build-custom-route");
+  const { default: config } = loadModule("next.config.ts");
+  const reglas = delMismoReino(await config.headers());
+  const alcanza = (regla, ruta) => new RegExp(buildCustomRoute("header", regla).regex).test(ruta);
+  const politicas = reglas
+    .filter((r) => alcanza(r, "/personaliza"))
+    .flatMap((r) => r.headers.filter((h) => h.key.toLowerCase() === "referrer-policy").map((h) => h.value));
+  assert.deepEqual(politicas, ["no-referrer"], "una sola política para la página del formulario, y es no-referrer");
+  assert.ok(!reglas.some((r) => r.headers.some((h) => h.key === "Referrer-Policy") && alcanza(r, "/plantillas")), "sólo la página del formulario");
+  assert.ok(reglas.some((r) => r.source === "/api/cbf/:path*"), "las cabeceras de CORS de /api/cbf siguen");
+});
+
 // ── Lo que no sale de CBF ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 test("Vercel Analytics recibe /personaliza sin su ?t=; las demás páginas conservan su query", () => {
   const analitica = loadModule("lib/analitica.ts");

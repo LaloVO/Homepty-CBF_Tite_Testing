@@ -16,6 +16,8 @@ const leer = (archivo) => readFileSync(new URL(archivo, raiz), "utf8");
 const escribir = (archivo, texto) => writeFileSync(new URL(archivo, raiz), texto);
 const deHead = (archivo) => execFileSync("git", ["show", `HEAD:${archivo}`], { cwd: raiz, encoding: "utf8" });
 const PRUEBAS = ["--test", "scripts/test-personaliza.mjs", "scripts/test-landing-precio.mjs"];
+/** Lo que los mutantes tocan: tiene que estar sin cambios antes de empezar y quedar igual al terminar. */
+const MUTABLES = ["app", "lib", "scripts", ".github", "next.config.ts", "package.json"];
 
 /** Cada edición: [archivo, texto que tiene que estar exactamente una vez, por qué se cambia] o [archivo, null, contenido nuevo]. */
 const MUTANTES = [
@@ -109,6 +111,10 @@ const MUTANTES = [
     ["app/api/internal/site-orders/[orderId]/factory/route.ts", '  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n', ""],
     ["app/api/internal/site-orders/[orderId]/factory/route.ts", '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n', '    return NextResponse.json({ ok: false, error: "order_not_ready_for_factory" }, { status: 409 });\n  }\n  if (eliminada) return NextResponse.json({ ok: false, error: "order_not_found" }, { status: 404 });\n'],
   ]],
+  // Hallazgo 6 de la revisión: la cabecera Referrer-Policy de /personaliza (el <meta> llega tarde para las hojas, precargas y scripts).
+  ["R1", "/personaliza sin la cabecera Referrer-Policy", [["next.config.ts", '      {\n        source: "/personaliza",\n        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],\n      },\n', ""]]],
+  ["R2", "la cabecera deja el Referer dentro del mismo sitio (con el token)", [["next.config.ts", '{ key: "Referrer-Policy", value: "no-referrer" }', '{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }']]],
+  ["R3", "la regla no alcanza /personaliza (otra ruta)", [["next.config.ts", 'source: "/personaliza",', 'source: "/personalizar",']]],
   // ── CI ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ["C1", "el flujo deja de correr pnpm test:personaliza", [[".github/workflows/test-site-runtime.yml", "      - name: pnpm test:personaliza\n        run: pnpm test:personaliza\n", ""]]],
 ];
@@ -149,7 +155,7 @@ function correr(args, env = {}) {
 
 const pedidos = new Set(process.argv.slice(2));
 const lineas = [];
-const sucio = execFileSync("git", ["status", "--porcelain", "--", "app", "lib", "scripts", ".github"], { cwd: raiz, encoding: "utf8" }).trim();
+const sucio = execFileSync("git", ["status", "--porcelain", "--", ...MUTABLES], { cwd: raiz, encoding: "utf8" }).trim();
 if (sucio) throw new Error(`Hay cambios sin commit en lo que se muta:\n${sucio}`);
 
 const base = correr(PRUEBAS);
@@ -188,8 +194,8 @@ if (pg && migracion) {
   }
 }
 
-const limpio = execFileSync("git", ["status", "--porcelain", "--", "app", "lib", "scripts", ".github"], { cwd: raiz, encoding: "utf8" }).trim();
-lineas.push(limpio ? `ATENCIÓN: quedaron cambios: ${limpio}` : "el árbol quedó como estaba (git status limpio en app, lib, scripts y .github)");
+const limpio = execFileSync("git", ["status", "--porcelain", "--", ...MUTABLES], { cwd: raiz, encoding: "utf8" }).trim();
+lineas.push(limpio ? `ATENCIÓN: quedaron cambios: ${limpio}` : `el árbol quedó como estaba (git status limpio en ${MUTABLES.join(", ")})`);
 console.log(lineas.join("\n"));
 const vivos = lineas.filter((l) => /^VIVE|^MUERE SIN/.test(l)).length;
 console.log(`\n${vivos === 0 ? "todos los mutantes mueren por aserción" : `${vivos} mutante(s) sin matar por aserción`}`);
